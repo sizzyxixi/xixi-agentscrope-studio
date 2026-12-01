@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from 'react';
+import {Modal} from '@heroui/react';
 import {ChartNoAxesCombined,ShoppingBag,Store as OpeningStore,Check,X,Store} from 'lucide-react';
 import {FormDialog,FormDialogFooter} from '@/components/hero-ui/form-dialog';
 import {consoleApi,backgroundErrorMessage} from '@/lib/console-api';
@@ -64,6 +65,16 @@ export function GuideHomeRecommendations({accountId='guest',token='',previewStat
  {dialog==='connect'&&<FormDialog title={authorizing?'确认授权结果':'新增店铺'} description={authorizing?undefined:'通过平台授权将店铺接入 MoonClaw 系统'} onClose={close} className={s.dialog}>
  {authorizing?<div className={s.body}><Store size={32}/><h3>{name}</h3><p>{platform} · {region}</p><p>请完成平台授权后确认连接。</p><p className={s.note}>当前为前端交互预览，确认仅保存本地连接状态。</p></div>:<div className={s.body}><label>选择平台</label><div className={s.platforms} role="group" aria-label="授权平台">{platforms.map(value=><Button key={value} aria-pressed={platform===value} onClick={()=>{setPlatform(value);setRegion('');}}>{value!=='其他'&&<AgentAvatar value={guideAgentCatalog.find(agent=>agent.id===guideListingAgentId(value))?.config.avatar??value.slice(0,1)} className={s.platformAvatar}/>} {value}</Button>)}</div>{platform!=='其他'&&<><label htmlFor="guide-shop-name">店铺名称</label><Input id="guide-shop-name" placeholder="请输入店铺名称" value={name} maxLength={100} onChange={event=>setName(event.target.value)}/><label>店铺类型</label><div className={s.radios}>{['全托管店铺','半托管店铺'].map(value=><label key={value}><input type="radio" name="guide-shop-mode" checked={mode===value} onChange={()=>setMode(value)}/>{value}</label>)}</div>{platform==='TikTok Shop'&&<><label>授权类型</label><div className={s.radios}>{['美国本土店铺（美国受益人）','非美国（跨境、本地、非美国受益人）'].map(value=><label key={value}><input type="radio" name="guide-auth-type" checked={authType===value} onChange={()=>setAuthType(value)}/>{value}</label>)}</div></>}<label>授权区域</label><Select aria-label="授权区域" value={region} onChange={event=>setRegion(event.target.value)}><option value="">请选择</option>{['美国','英国','泰国','马来西亚','菲律宾','越南','印尼','欧盟','俄罗斯','中国'].map(value=><option key={value}>{value}</option>)}</Select></>}</div>}
  <FormDialogFooter><Button onClick={close}>取消</Button><Button className={s.primary} disabled={platform!=='其他'&&(!name.trim()||!region)} onClick={()=>{if(platform==='其他'){close();onPrompt(connectGuidePrompt.text,connectGuidePrompt.slots);return;}if(!authorizing){setAuthorizing(true);return;}const shop:ClaimShop={id:`guide-preview-${crypto.randomUUID()}`,name:name.trim(),platform,site:region,currency:'',active:true,authorized:true,presentationMock:true};setLocalShops(old=>[...old,shop]);onConnected?.();close();}}>{platform==='其他'?'确认授权':authorizing?'确认已完成授权':'去授权'}</Button></FormDialogFooter></FormDialog>}
- {dialog==='listing'&&<FormDialog title="暂无店铺" onClose={close} className={s.dialog}><div className={s.empty}><Store size={32}/>{loading?<p role="status">正在读取店铺…</p>:error?<><p role="alert">{error}</p><Button onClick={()=>{setLoading(true);setRevision(value=>value+1);}}>重试</Button></>:<p>暂无店铺，请先连接店铺。</p>}</div><FormDialogFooter><Button onClick={close}>取消</Button><Button className={s.primary} onClick={connect}>连接店铺</Button></FormDialogFooter></FormDialog>}
+ {dialog==='listing'&&<Modal.Backdrop isOpen onOpenChange={open=>{if(!open)close();}} className={s.listingBackdrop}>
+  <Modal.Container placement="center" className={s.listingContainer}>
+   <Modal.Dialog className={s.listingDialog} aria-label={loading?'正在读取店铺':error?'读取店铺失败':'商品刊登需要先连接店铺'}>
+    <button type="button" className={s.listingClose} aria-label="关闭弹窗" onClick={close}><X size={18}/></button>
+    <span className={s.listingSymbol} aria-hidden="true"><Store size={25} strokeWidth={1.6}/></span>
+    <Modal.Heading className={s.listingHeading}>{loading?'正在读取店铺':error?'读取店铺失败':'商品刊登需要先连接店铺'}</Modal.Heading>
+    {error&&!loading&&<p role="alert" className={s.listingError}>{error}</p>}
+    {!loading&&(error?<Button className={`${s.primary} ${s.listingAction}`} onClick={()=>{setLoading(true);setRevision(value=>value+1);}}>重试</Button>:<Button className={`${s.primary} ${s.listingAction}`} onClick={connect}>连接店铺</Button>)}
+   </Modal.Dialog>
+  </Modal.Container>
+ </Modal.Backdrop>}
  </section>;
 }
