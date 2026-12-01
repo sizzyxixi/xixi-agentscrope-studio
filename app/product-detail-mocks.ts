@@ -11,6 +11,19 @@ const details: Record<string, { title: string; description: string; keyword: str
   'p-santal': { title: 'SANTAL Woody Eau de Parfum 50 ml', description: 'A woody fragrance with cedar and amber notes, presented in a compact 50 ml glass bottle.', keyword: '木质香水, 雪松香调, 50ml香水', supply: 'westmonth', sourceType: 'westmonth' },
 };
 
+// Prices and weights belong only to these fixed example SKUs, never to user-created rows.
+const skuDetails: Record<string, { price: string; weight: string; weight_unit: 'g' | 'kg' }> = {
+  's-white': { price: '18.50', weight: '320', weight_unit: 'g' },
+  's-cup-pair': { price: '35.00', weight: '640', weight_unit: 'g' },
+  'mock-s-bottle': { price: '29.90', weight: '285', weight_unit: 'g' },
+  's-skin': { price: '58.00', weight: '450', weight_unit: 'g' },
+  's-audio': { price: '268.00', weight: '540', weight_unit: 'g' },
+  'mock-s-watch': { price: '129.00', weight: '48', weight_unit: 'g' },
+  'mock-s-coffee': { price: '39.90', weight: '250', weight_unit: 'g' },
+  'mock-s-home': { price: '1680.00', weight: '32.5', weight_unit: 'kg' },
+  'sku-santal-50': { price: '89.00', weight: '180', weight_unit: 'g' },
+};
+
 export function productMockSpec(product: Product, value: string) {
   if (!product.mock) return value;
   if (product.id === 'p-skin' && value === '组合清单待核实') return '标准套装';
@@ -25,7 +38,12 @@ export function fillProductDetailMock(product: Product): Product {
   if (!detail || (!product.mock && !legacyFragrance)) return product;
   const skus = product.skus.map(sku => {
     const spec = productMockSpec(product, sku.spec);
-    return spec === sku.spec ? sku : { ...sku, spec };
+    const example = skuDetails[sku.id];
+    const missing = example ? {
+      ...(!Object.hasOwn(sku, 'price') ? { price: example.price } : {}),
+      ...(!Object.hasOwn(sku, 'weight') ? { weight: example.weight, ...(!sku.weight_unit && !sku.weight_class && !sku.weightUnit ? { weight_unit: example.weight_unit } : {}) } : {}),
+    } : {};
+    return spec === sku.spec && !Object.keys(missing).length ? sku : { ...sku, spec, ...missing };
   });
   if (skus.some((sku, index) => sku !== product.skus[index])) product = { ...product, skus };
   if (product.variables && typeof product.variables === 'object' && !Array.isArray(product.variables)) {

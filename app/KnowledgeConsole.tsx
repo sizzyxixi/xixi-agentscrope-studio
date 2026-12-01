@@ -1,4 +1,5 @@
 "use client";
+import { backgroundErrorMessage } from "../lib/console-api";
 
 import { StudioButton, StudioInput, StudioTextarea } from "./StudioControls";
 import { useFeedbackState, useToast } from "@/components/OperationFeedback";
@@ -55,7 +56,7 @@ export default function KnowledgeConsole({ token, onLogin }: { token: string; on
   useEffect(() => {
     if (!token) return;
     let live = true;
-    void Promise.resolve().then(refresh).catch(e => { if (live) setError((e as Error).message); }).finally(() => { if (live) setLoading(false); });
+    void Promise.resolve().then(refresh).catch(e => { if (live) setError(backgroundErrorMessage(e)); }).finally(() => { if (live) setLoading(false); });
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh().catch(() => {}); }, 3000);
     return () => { live = false; window.clearInterval(timer); };
   }, [token, refresh, setError]);

@@ -49,3 +49,30 @@ test('legacy mock SKU placeholders become ordinary specifications without replac
  const edited={...next,skus:next.skus.map(sku=>({...sku,spec:'保湿乳 100 ml'}))};assert.strictEqual(fillProductDetailMock(edited),edited);
  const real={...old,mock:false};assert.strictEqual(fillProductDetailMock(real),real);
 });
+
+test('every fixed example SKU has price, weight and an explicit measurement unit', async () => {
+  const { createProductExampleWorkspace } = await import('../app/product-library-mocks.ts');
+  const workspace = createProductExampleWorkspace();
+  for (const product of workspace.products) for (const sku of product.skus) {
+    assert.ok(Number(sku.price) > 0, sku.id);
+    assert.ok(Number(sku.weight) > 0, sku.id);
+    assert.ok(['g', 'kg'].includes(sku.weight_unit), sku.id);
+  }
+});
+
+test('existing known mock SKUs gain absent measurements without overwriting edits, empty values or new SKUs', () => {
+  const fixture = productSeed.find(product => product.id === 'p-cup');
+  const legacy = { ...fixture, skus: [{ id: 's-white', code: 'MY-CUP', color: '', spec: '自定义规格' }] };
+  const before = structuredClone(legacy);
+  const next = fillProductDetailMock(legacy);
+  assert.equal(next.skus[0].price, '18.50'); assert.equal(next.skus[0].weight, '320'); assert.equal(next.skus[0].weight_unit, 'g');
+  assert.equal(next.skus[0].code, 'MY-CUP'); assert.equal(next.skus[0].spec, '自定义规格');
+  assert.deepEqual(legacy, before); assert.strictEqual(fillProductDetailMock(next), next);
+  for (const changes of [{ price: '', weight: '' }, { price: '0.00', weight: '1.2', weight_unit: 'kg' }]) {
+    const edited = { ...next, skus: [{ ...next.skus[0], ...changes }] };
+    assert.strictEqual(fillProductDetailMock(edited), edited);
+  }
+  const custom = { ...fixture, skus: [{ id: 'user-sku', code: 'NEW', color: '', spec: '自定义' }] };
+  assert.strictEqual(fillProductDetailMock(custom), custom);
+  const real = { ...legacy, mock: false }; assert.strictEqual(fillProductDetailMock(real), real);
+});

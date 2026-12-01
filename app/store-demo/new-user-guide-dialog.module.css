@@ -1,0 +1,27 @@
+.backdrop{position:fixed;inset:0;z-index:200;background:#25213570;overflow-y:auto}
+.container{display:flex;align-items:center;justify-content:center;min-height:100%;width:100%;padding:32px}
+.dialog.dialog{position:relative;display:block;width:686.69px;max-width:100%;margin:0;padding:76px 86.69px 0 0;gap:0;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;color:#3109a2;isolation:isolate}
+.giftArtwork{position:absolute;z-index:2;pointer-events:none;user-select:none;width:375.69px;height:auto;right:0;top:0}
+.sheet{position:relative;min-height:594px;padding:44px 56px 40px;overflow:hidden;border-radius:32px;background:linear-gradient(180deg,#5940ff 0%,#a392ff 34%,#e2dcff 64%,#f7f4ff 100%);isolation:isolate}
+.watermarks{position:absolute;inset:60px 0 auto;display:flex;flex-direction:column;gap:28px;z-index:-1;pointer-events:none;color:#ffffff15;font-size:88px;font-weight:800;line-height:1;letter-spacing:-5px;white-space:nowrap}
+.watermarks>span:nth-child(1){transform:translateX(-52px)}
+.watermarks>span:nth-child(2){transform:translateX(16px)}
+.intro h2{display:flex;flex-direction:column;align-items:flex-start;margin:0;color:#fff;line-height:1.4}
+.intro h2>span{font-size:20px;font-weight:600}
+.intro h2>strong{font-size:40px;font-weight:600;line-height:1.3;letter-spacing:-.6px}
+.reward{position:relative;margin-top:20px;color:#3109a2}
+.reward>p{margin:0;font-size:24px;font-weight:600;line-height:1.4}
+.reward>div{display:flex;align-items:baseline;gap:18px;white-space:nowrap;margin-top:20px}
+.reward strong{font-size:112px;font-weight:800;line-height:1;letter-spacing:-4px;font-variant-numeric:tabular-nums}
+.reward span{font-size:28px;font-weight:500;line-height:1.4}
+.slogan{margin:16px 0 0;color:#5e3aa1;font-size:18px;line-height:1.5;white-space:nowrap;letter-spacing:-.15px}
+.options{display:grid;gap:16px;margin-top:26px}
+.option{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:80px;padding:12px 16px;border:1px solid transparent;border-radius:16px;background:#fff;color:#26262b;text-align:center;font:inherit;cursor:pointer;transition:box-shadow .15s,border-color .15s}
+.option>strong{font-size:20px;font-weight:600;line-height:1.4}
+.option>span{font-size:16px;line-height:1.5;color:#949ba5}
+.option:hover{border-color:#bca2ef;box-shadow:0 5px 20px #5b319719}
+.option:focus-visible{outline:3px solid #8d66d7;outline-offset:3px}
+@media(max-width:760px){.container{padding:24px}.dialog.dialog{width:600px;padding:68px 45px 0 0}.giftArtwork{width:310px;right:-8px}.sheet{padding:38px 36px 32px;min-height:0}.intro h2>strong{font-size:36px}.reward strong{font-size:98px}.slogan{font-size:15px}.option>strong{font-size:18px}.option>span{font-size:14px}}
+@media(max-width:540px){.container{padding:24px 18px}.dialog.dialog{padding:66px 0 0}.giftArtwork{width:240px;right:-9px;top:0}.sheet{padding:30px 24px 28px;border-radius:24px}.intro h2>span{font-size:16px}.intro h2>strong{font-size:29px}.reward{margin-top:22px}.reward>p{font-size:20px}.reward>div{margin-top:14px;gap:12px}.reward strong{font-size:82px}.reward span{font-size:23px}.slogan{font-size:clamp(9px,2.8vw,14px);letter-spacing:0}.options{margin-top:24px;gap:12px}.option{min-height:70px;border-radius:13px}.option>strong{font-size:17px}.option>span{font-size:13px}.watermarks{font-size:72px}}
+@media(max-width:380px){.giftArtwork{width:208px;right:-9px}.intro h2>strong{font-size:26px}.reward strong{font-size:73px}.sheet{padding-inline:20px}.slogan{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.option{transition:none}}

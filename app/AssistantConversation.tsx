@@ -56,6 +56,7 @@ import {
   Check,
   PanelLeftOpen,
   PanelLeftClose,
+  Image as ImageIcon,
 } from "lucide-react";
 
 export type ConversationPart = Exclude<
@@ -350,20 +351,20 @@ function MessagePublicationProducts() {
   const publication = useAuiState(state => state.message.metadata.custom.publication) as PublicationMessagePreview | null;
   if (!publication) return null;
   return <section className="aui-publication-products" aria-label="本次刊登商品">
-    <span>{publication.shop.platform} · {publication.shop.name} · {publication.shop.site}</span>
     <div>{publication.products.map((product, index) => <article key={index}>
-      {product.image && <Image src={product.image} alt="" width={40} height={40} unoptimized/>}
-      <div><strong>{product.name}</strong><small>{product.codes.length} 个 SKU · {product.codes.join('、')}</small></div>
+      <span className="aui-publication-thumb">{product.image ? <Image src={product.image} alt="" width={40} height={40} unoptimized/> : <ImageIcon size={18} aria-hidden="true"/>}</span>
+      <div><strong>{product.codes[0]}</strong></div>
     </article>)}</div>
   </section>;
 }
 
 function UserMessage() {
+  const publication = useAuiState(state => state.message.metadata.custom.publication) as PublicationMessagePreview | null;
   return (
     <MessagePrimitive.Root className="aui-message aui-user">
-      <div className="aui-user-bubble">
-        <MessagePrimitive.Parts components={{ Text: Markdown }} />
+      <div className="aui-user-bubble" data-publication={publication ? true : undefined}>
         <MessagePublicationProducts />
+        <MessagePrimitive.Parts components={{ Text: Markdown }} />
       </div>
       <MessageResources />
       <MessageFiles />
@@ -387,6 +388,7 @@ export function AssistantConversation({
   rightTools,
   welcome,
   agentControl,
+  afterComposer,
   token,
   sessionId,
   accountId,
@@ -411,6 +413,7 @@ export function AssistantConversation({
   rightTools: ReactNode;
   welcome: ReactNode;
   agentControl?: ReactNode;
+  afterComposer?: ReactNode;
   header?: (filePanelToggle: ReactNode) => ReactNode;
 }) {
   const { t } = usePreferences();
@@ -504,7 +507,7 @@ export function AssistantConversation({
 
               aria-expanded={workspace.open}
             >{workspace.open ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}</StudioButton></Hint> : null)}
-            <ThreadPrimitive.Root className="aui-thread">
+            <ThreadPrimitive.Root className={`aui-thread${afterComposer&&!hasConversation?" aui-home-thread":""}`}>
               <ThreadPrimitive.Viewport className="aui-viewport" autoScroll={hasConversation} scrollToBottomOnInitialize={hasConversation}>
                 <ConversationMapAui side="right" className="aui-conversation-map" />
                 <div className="aui-conversation-messages">
@@ -576,6 +579,7 @@ export function AssistantConversation({
                   </ComposerPrimitive.TriggerPopoverRoot>
                 </ComposerPrimitive.Root>
               </ComposerPrimitive.AttachmentDropzone>
+              {!hasConversation && afterComposer}
             </ThreadPrimitive.Root>
           </div>
           {hasConversation && <FilePanel />}

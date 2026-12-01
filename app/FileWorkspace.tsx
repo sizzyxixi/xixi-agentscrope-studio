@@ -1,4 +1,5 @@
 "use client";
+import { backgroundErrorMessage } from "../lib/console-api";
 import { randomId } from '../lib/browser-id';
 import { StudioButton, StudioInput } from "./StudioControls";
 
@@ -128,7 +129,7 @@ export function useFileController(
         }),
       );
   }, [loaded, stateKey, uploadRecords, references, input]);
-  const refresh = async () => {
+  const refresh = async (background = false) => {
     if (!token) {
       setFiles([]);
       return;
@@ -147,14 +148,14 @@ export function useFileController(
           available: result.files.some((file) => file.id === ref.id),
         })),
       );
-    } catch {
-      setError("文件列表加载失败，请重试。");
+    } catch (error) {
+      setError(background && !backgroundErrorMessage(error) ? "" : "文件列表加载失败，请重试。");
     } finally {
       setLoading(false);
     }
   };
   useEffect(() => {
-    queueMicrotask(() => void refresh());
+    queueMicrotask(() => void refresh(true));
   }, [token, sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(
     () => () => {

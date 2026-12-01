@@ -6,7 +6,7 @@
 .breadcrumb { height: 72px; padding: 0 42px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 500; }
 .headerRight { display: flex; align-items: center; gap: 16px; }
 .previewBadge { border: 1px solid var(--line); border-radius: 9px; padding: 7px 12px; color: var(--secondary); font-size: 12px; font-weight: 400; background: var(--surface); }
-.avatar { width: 32px; height: 32px; border-radius: 50%; background: #e5e5e5; color: var(--secondary); display: grid; place-items: center; font-size: 13px; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--line); color: var(--secondary); display: grid; place-items: center; font-size: 13px; }
 .content { max-width: 1380px; padding: 0 44px 36px; margin: auto; }
 .hero { text-align: center; padding: 16px 0 21px; }
 .heroEyebrow { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary); letter-spacing: 2px; font-size: 10px; font-weight: 500; margin-bottom: 17px; }
@@ -148,7 +148,7 @@
 .jobLine > button { float: right; border: 0; border-radius: 7px; padding: 7px 10px; background: var(--soft); color: var(--secondary); font-size: 12px; }
 .modalBackdrop { position: fixed; inset: 0; z-index: 200; background: #25252542; backdrop-filter: blur(7px); }
 .modalContainer { display: flex; width: 100%; min-height: 100%; align-items: center; justify-content: center; padding: 32px; }
-.modal { width: 560px; max-width: calc(100vw - 36px); max-height: 85dvh; overflow: auto; border: 1px solid var(--line); border-radius: 22px; padding: 28px; background: var(--surface,#fff); color: var(--ink,var(--ink)); box-shadow: 0 25px 100px #20202025; font: 14px var(--sans); outline: none; }
+.modal { width: 560px; max-width: calc(100vw - 36px); max-height: 85dvh; overflow: auto; border: 1px solid var(--line); border-radius: 22px; padding: 28px; background: var(--surface,var(--surface)); color: var(--ink,var(--ink)); box-shadow: 0 25px 100px #20202025; font: 14px var(--sans); outline: none; }
 .wide { width: 850px; }
 .modalHeader { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 23px; }
 .modalHeader h2 { font-size: 21px; font-weight: 550; letter-spacing: -.4px; margin: 0; }
@@ -281,9 +281,9 @@
 .composerControls .modePill { color: var(--ink); background: #f3f3f3; }
 .composerControls .modePill svg { color: var(--secondary); }
 .scenes button { color: var(--ink); }
-.scenes button.current { color: var(--ink); background: #e9e9e9; }
+.scenes button.current { color: var(--ink); background: var(--line); }
 .toolsRow button { color: var(--secondary); }
-.toolsRow button.toolActive { color: var(--ink); border-color: #d0d0d0; background: #fff; }
+.toolsRow button.toolActive { color: var(--ink); border-color: #d0d0d0; background: var(--surface); }
 .tabs button { color: var(--secondary); }
 .tabs button.active { color: var(--ink); background: #ebebeb; }
 .textButton, .inlineActions button { color: var(--ink) !important; }
@@ -296,17 +296,17 @@
 .details p { color: var(--ink); }
 .mediaGrid small { color: var(--secondary); }
 .mediaGrid strong { color: var(--ink); }
-.selection { color: var(--ink); background: #f0f0f0; border-color: #e0e0e0; }
+.selection { color: var(--ink); background: var(--soft); border-color: #e0e0e0; }
 .selection button { color: var(--ink); }
-.contextRow .productChip { background: #f5f5f5; border-color: #e0e0e0; }
+.contextRow .productChip { background: var(--soft); border-color: #e0e0e0; }
 .productChip button, .productChip small { color: var(--ink); }
-.productChip button:last-child:hover { background: #e4e4e4; }
+.productChip button:last-child:hover { background: var(--line); }
 .modal { color: var(--ink); border-color: var(--line); box-shadow: 0 20px 80px #19191926; }
 .modalHeader > button { color: var(--secondary); background: #f3f3f3; }
 .modal label:not(.mediaSelect):not(.checkLabel):not(.search), .modal .checkLabel { color: var(--ink); }
 .modal input:not([type=checkbox]):not([type=file]), .modal textarea { color: var(--ink); border-color: #dddddd; }
 .modal legend, .steps { color: var(--secondary); }
-.steps { background: #f4f4f4; }
+.steps { background: var(--soft); }
 .steps .current { color: var(--ink); }
 .pickerProducts strong { color: var(--ink); }
 .pickerProducts small, .referenceRow label { color: var(--secondary); }
@@ -314,17 +314,17 @@
 .empty { color: var(--secondary); border-color: #dedede; }
 .empty h3 { color: var(--ink); }
 .empty > svg { color: var(--secondary); }
-.empty button { color: var(--ink); border-color: #e0e0e0; background: #fff; }
+.empty button { color: var(--ink); border-color: #e0e0e0; background: var(--surface); }
 .templatePreview span, .jobLine, .jobLine p, .userBubble p, .assistantBubble p { color: var(--ink); }
 .jobLine small, .userBubble small, .assistantBubble small { color: var(--secondary); }
-.userBubble { background: #f0f0f0; }
-.assistantBubble { background: #f6f6f6; }
+.userBubble { background: var(--soft); }
+.assistantBubble { background: var(--soft); }
 .empty button { min-height: 38px; }
 .breadcrumb { color: var(--ink); }
-.avatar { color: var(--ink); background: #ededed; }
+.avatar { color: var(--ink); background: var(--soft); }
 .previewBadge { color: var(--secondary); }
 .warning { color: #7a581e; background: #fff9ec; border-color: #f0dfba; }
-.documentIcon { color: var(--secondary); background: #f0f0f0; }
+.documentIcon { color: var(--secondary); background: var(--soft); }
 .settingsFields label > span { color: var(--ink); }
 :global(html[data-theme="dark"]) .workspace { --secondary:#bababa; --muted:#9c9c9c; --canvas-dot:#414141; }
 
@@ -343,7 +343,7 @@
 .files .mediaList .mediaSelect { width:90px; }
 .files .mediaList .mediaSelect img { padding:8px; }
 @media(max-width:600px){ .files .mediaGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;} .files .mediaGrid strong,.files .mediaGrid small{margin-left:10px;margin-right:10px;} .files .inlineActions{margin-left:10px;gap:8px;} .files .mediaList{grid-template-columns:1fr;} }
-.modal footer { position:sticky; bottom:0; z-index:3; background:var(--surface,#fff); padding:16px 0 2px; }
+.modal footer { position:sticky; bottom:0; z-index:3; background:var(--surface,var(--surface)); padding:16px 0 2px; }
 .modal :global(.modal__body) { padding-bottom:4px; }
 .modal :global(.checkbox[data-selected] .checkbox__control) { background:#202020; border-color:#282828; }
 /* Creation has one title and no duplicate global account header. */
@@ -421,8 +421,8 @@
 .assetMore { position:absolute; top:8px; right:8px; z-index:2; }
 .assetMoreTrigger { width:30px; height:30px; min-height:30px; padding:0; border:1px solid #ffffffb3; border-radius:8px; background:#ffffffeb; color:var(--ink); box-shadow:0 2px 8px #1d1d1d12; opacity:0; pointer-events:none; transition:opacity .15s,background .15s; }
 .assetCard:hover .assetMoreTrigger,.assetCard:focus-within .assetMoreTrigger,.assetMoreTrigger[aria-expanded=true] { opacity:1; pointer-events:auto; }
-.assetMoreTrigger:hover { background:#fff; }
-.assetMenu { min-width:178px; padding:5px; border:1px solid #e6e6e6; border-radius:11px; background:var(--surface,#fff); color:var(--ink,var(--ink)); box-shadow:0 12px 40px #2626261a; z-index:180; }
+.assetMoreTrigger:hover { background:var(--surface); }
+.assetMenu { min-width:178px; padding:5px; border:1px solid var(--line); border-radius:11px; background:var(--surface,var(--surface)); color:var(--ink,var(--ink)); box-shadow:0 12px 40px #2626261a; z-index:180; }
 .assetMenu [role=menuitem] { display:flex; align-items:center; gap:10px; min-height:35px; padding:8px 10px; border-radius:6px; font-size:12px; cursor:pointer; outline:none; }
 .assetMenu [role=menuitem]:hover,.assetMenu [role=menuitem]:focus-visible,.assetMenu [role=menuitem][data-focused=true] { background:#f1f1f1; }
 .assetMenu [role=separator] { margin:4px 5px; height:1px; background:#ebebeb; }
@@ -494,3 +494,7 @@
 .workspace[data-view="products"] { background:var(--surface); }
 .workspace[data-view="products"] > .content { max-width:none; margin:0; padding:34px 42px; }
 @media(max-width:600px) { .workspace[data-view="products"] > .content { padding:24px 18px; } }
+
+:global(html[data-theme="dark"]) .workspace{--accentText:#d2c1ff;--accentSoft:#352d44}
+:global(html[data-theme="dark"]) .assetMoreTrigger{background:var(--surface);color:var(--ink);border-color:var(--line)}
+:global(html[data-theme="dark"]) .workspace[data-view="explore"]{background:var(--page)}

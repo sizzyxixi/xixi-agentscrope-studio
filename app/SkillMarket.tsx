@@ -1,4 +1,5 @@
 "use client";
+import { backgroundErrorMessage } from "../lib/console-api";
 import { StudioButton } from "./StudioControls";
 import { Hint } from "@/components/hero-ui/tooltip";
 
@@ -33,7 +34,7 @@ export function SkillMarket({ token, onInstalled }: { token: string; onInstalled
   }, [token, setError]);
   useEffect(() => {
     let active = true;
-    void consoleApi<{ skills: Skill[] }>(token, "skill-market").then(result => { if (active) setSkills(result.skills); }).catch(e => { if (active) setError((e as Error).message); });
+    void consoleApi<{ skills: Skill[] }>(token, "skill-market").then(result => { if (active) setSkills(result.skills); }).catch(e => { if (active) setError(backgroundErrorMessage(e)); });
     return () => { active = false; };
   }, [token, setError]);
   useEffect(() => {

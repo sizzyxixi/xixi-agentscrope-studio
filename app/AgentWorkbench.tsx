@@ -1,14 +1,16 @@
 "use client";
+import { backgroundErrorMessage } from "../lib/console-api";
 import { randomId } from '../lib/browser-id';
 import sidebarStyles from "./sidebar.module.css";
 import authStyles from "./auth-entry.module.css";
 import { sessionGroups, useSessionPages } from "./use-session-pages";
 import { TaskSearchDialog } from "./TaskSearchDialog";
 import { ProfileSettings, type ProfileUser } from "./ProfileSettings";
-import { AgentTaskEntry } from "./AgentTaskEntry";
+import { restoreGuide, emptyGuideProfile, type GuideProfile } from "@/lib/new-user-guide";
+import {defaultGuideAgentId} from "@/lib/guide-experiences";
+import {guideAgentCatalog} from "./GuideHomeRecommendations";
 import StoreEntry, { type StoreTask } from "./store-demo/StoreEntry";
 import { mockAuthStorageKey, readMockUser, signInMock, signOutMock } from "@/lib/mock-auth";
-import { hasAgentConversation } from "@/lib/agent-task-entry";
 import { Hint } from "@/components/hero-ui/tooltip";
 
 import { mergeRunTiming, settleRun, type RunTiming } from "./run-activity";
@@ -36,6 +38,7 @@ import { StudioButton, StudioInput, StudioOverlay } from "./StudioControls";
 import { CapabilityNav } from "./CapabilityNav";
 import { CreativeStudio, type CreativeView } from "./CreativeStudio";
 import type { ProductPublicationContext } from "./product-publication";
+import { createPublicationSession } from "./product-publication-session";
 import type { CreativeJob } from "./commerce-demo-data";
 import { serializeCreativePrompt } from "./creative-prompt";
 import { creativeSampleJobs } from "./creative-session-seeds";
@@ -54,7 +57,7 @@ import { AssistantConversation, type ConversationPart } from "./AssistantConvers
 
 import type { TokenUsage } from "./token-usage";
 
-type NavView = "task" | "agent-new" | "settings" | "store" | ConsoleView | CreativeView;
+type NavView = "task" | "settings" | "store" | ConsoleView | CreativeView;
 type SettingsTab = "profile" | "models" | "channels" | "appearance" | "memory" | "about";
 type AuthMode = "login" | "register";
 type Role = "user" | "assistant" | "system";
@@ -116,6 +119,8 @@ type Session = {
   agentName?: string;
   agentAvatar?: string;
   draftInput?: string;
+  guideProfile?: GuideProfile;
+  guideTargetShop?: {id:string;name:string;platform:string;site:string;presentationMock?:true};
   pinned?: boolean;
   customTitle?: boolean;
   persisted?: boolean;
@@ -124,6 +129,7 @@ type Session = {
   demo?: boolean;
   creativeJob?: CreativeJob;
   listingTaskId?: string;
+  productPublication?: boolean;
 };
 
 type CurrentUser = ProfileUser;
@@ -371,6 +377,13 @@ const normalizeEventType = (type?: string): StreamEvent["type"] => {
 
 const createId = (prefix: string) => `${prefix}-${randomId()}`;
 
+const readSavedGuideProfile=(accountId:string):GuideProfile=>{
+ try{return restoreGuide(JSON.parse(localStorage.getItem(`agent-profile-onboarding-v1:${accountId}`)||"null"),JSON.parse(localStorage.getItem(`moonclaw-workbench-demo-v1:${accountId}`)||"null")).profile;}catch{return emptyGuideProfile();}
+};
+const guideHomeSession=(profile:GuideProfile):Partial<Session>=>{
+ const agent=guideAgentCatalog.find(a=>a.id===defaultGuideAgentId(profile))??guideAgentCatalog[0];
+ return {guideProfile:profile,agentId:agent.id,agentName:agent.id==='main'?'MoonClaw 助手':agent.name,agentAvatar:agent.config.avatar??'✦'};
+};
 const defaultSession = (): Session => ({
   id: createId("task"),
   title: "新任务 · 主 Agent",
@@ -439,16 +452,20 @@ const fromBackendSession = (session: BackendSession): Session => {
   };
 };
 
-export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=false, claimShopMocks=false}:{initialView?:"create"|"assets"|"store"|"products";mockAuth?:boolean;claimShopMocks?:boolean}) {
+export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=false, claimShopMocks=false}:{initialView?:"task"|"create"|"assets"|"store"|"products";mockAuth?:boolean;claimShopMocks?:boolean}) {
   const [mockAuth, setMockAuth] = useState(initialMockAuth);
   const [view, setView] = useState<NavView>(initialView);
   const [capabilityTab, setCapabilityTab] = useState<CapabilityTab>("agent");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("profile");
-  const [sessions, setSessions] = useState<Session[]>(() => seedSessions());
+  // Restore or create sessions after mount so the server and first client render
+  // share the same state, without render-time random IDs or timestamps.
+  const [sessions, setSessions] = useState<Session[]>([]);
   const [showTaskSearch,setShowTaskSearch]=useState(false);
   const sessionScrollTop = useRef(0);
   const [currentSessionId, setCurrentSessionId] = useState("");
   const [input, setInput] = useState("");
+  const homeInitialized=useRef("");
+  const [creationRequest,setCreationRequest]=useState<{mode:"image"|"video";id:number}>();
   const [sessionSearch, setSessionSearch] = useState("");
   const [, setSessionMessage] = useFeedbackState("error");
   const { t } = usePreferences();
@@ -510,7 +527,7 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
       const selected = window.localStorage.getItem(`${namespace}:selected`);
       try {
         const cached = JSON.parse(window.localStorage.getItem(namespace) || "[]") as Session[];
-        if (Array.isArray(cached)) nextSessions = [...nextSessions, ...cached.filter(session=>(session.creativeJob||session.listingTaskId)&&!nextSessions.some(item=>item.id===session.id))];
+        if (Array.isArray(cached)) nextSessions = [...nextSessions, ...cached.filter(session=>(session.creativeJob||session.listingTaskId||session.productPublication)&&!nextSessions.some(item=>item.id===session.id))];
       } catch { /* Invalid cached history does not prevent loading. */ }
       if (!window.localStorage.getItem(`${namespace}:creative-samples-v2`)) {
         nextSessions = [...nextSessions, ...creativeSampleJobs.filter(job => !nextSessions.some(session => session.id === job.id)).map(job => ({
@@ -536,6 +553,11 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
           setInput(draft.draftInput ?? "");
         }
       } catch { /* Invalid local draft never prevents loading server history. */ }
+      if(initialView==="task"&&homeInitialized.current!==namespace){
+        homeInitialized.current=namespace;
+        const fresh={...defaultSession(),...guideHomeSession(readSavedGuideProfile(account?.user?.id??"guest")),title:"新对话"};
+        nextSessions=[fresh,...nextSessions.filter(s=>!isSessionDraft(s))];setSessions(nextSessions);setCurrentSessionId(fresh.id);setInput("");setSessionsHydrated(true);return;
+      }
       setSessions(nextSessions);
       setCurrentSessionId(previous => nextSessions.some(session => session.id === previous) ? previous : selected && nextSessions.some(session=>session.id===selected) ? selected : nextSessions[0].id);
       setSessionsHydrated(true);
@@ -575,7 +597,7 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
       const selected = window.localStorage.getItem(`${storageKey}:${account?.user?.id ?? "guest"}:selected`);
       try {
         const local = JSON.parse(window.localStorage.getItem(`${storageKey}:${account?.user?.id ?? "guest"}`) || "[]") as Session[];
-        incoming.push(...local.filter(session => (session.creativeJob || session.listingTaskId) && !incoming.some(item => item.id === session.id)));
+        incoming.push(...local.filter(session => (session.creativeJob || session.listingTaskId || session.productPublication) && !incoming.some(item => item.id === session.id)));
       } catch { /* Device-local creative sessions do not block server history. */ }
       if (selected && !incoming.some(session => session.id === selected)) {
         try {
@@ -609,7 +631,7 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
     const payload = (await response.json()) as ModelsResponse;
     if (accountEpoch !== accountEpochRef.current) return;
     if (!response.ok || !("models" in payload)) {
-      setModelMessage(payload.detail ?? "读取模型设置失败。");
+      setModelMessage(backgroundErrorMessage({status:response.status,message:payload.detail??"读取模型设置失败。"}));
       return;
     }
 
@@ -824,10 +846,11 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
     );
   };
 
-  const createTask = (title = "新对话", opening?: string) => {
+  const createTask = (title = "新对话", opening?: string, guideProfile?:GuideProfile) => {
     const fresh = defaultSession();
     const next = {
       ...fresh,
+      ...(!opening?guideHomeSession(guideProfile??readSavedGuideProfile(currentUser?.id??"guest")):{}),
       title,
       subtitle: opening ? "由定时任务创建的新会话" : fresh.subtitle,
       messages: opening
@@ -870,10 +893,18 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
     if (open) { setCurrentSessionId(job.id); setView("task"); setInput(""); setSessionSearch(""); setSessionMessage(""); setMobileNav(false); }
   };
 
-  const [storePublicationContext, setStorePublicationContext] = useState<(ProductPublicationContext & { key: string }) | null>(null);
   const openProductPublication = (context: ProductPublicationContext) => {
-    setStorePublicationContext({ ...context, key: createId('listing-context') });
-    setView('store'); setMobileNav(false);
+    const session: Session = createPublicationSession(context, createId('publication'), new Date().toISOString());
+    // Preserve the user's submitted snapshot even when server history refreshes or is unavailable.
+    try {
+      const namespace = `${storageKey}:${currentUser?.id ?? 'guest'}`;
+      const cached = JSON.parse(window.localStorage.getItem(namespace) || '[]') as Session[];
+      window.localStorage.setItem(namespace, JSON.stringify([session, ...(Array.isArray(cached) ? cached : []).filter(item => item.id !== session.id && !isSessionDraft(item))]));
+      window.localStorage.setItem(`${namespace}:selected`, session.id);
+    } catch { toast.error('保存会话失败，请检查浏览器存储空间。'); }
+    setSessions(previous => [session, ...previous.filter(item => !isSessionDraft(item))]);
+    setCurrentSessionId(session.id); setInput(''); setView('task'); setMobileNav(false);
+    setSessionSearch(''); setSessionMessage('');
   };
   const startAgentChat = async (agent: AgentProfile, carryDraft = false) => {
     const fresh: Session = { ...defaultSession(), title: `${agent.name} · ${t("新对话")}`, agentId: agent.id, agentName: agent.name, agentAvatar: agent.config.avatar ?? "✦", skillIds: [], mcpIds: [], mockShopIds: [] };
@@ -888,7 +919,7 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
     if (!currentSession || (currentSession.agentId ?? "main") === agent.id) return;
     if (currentSession.messages.some(message => message.role === "user")) { await startAgentChat(agent, true); return; }
     if (isSessionDraft(currentSession)) {
-      updateSession(currentSession.id, session => ({ ...session, agentId: agent.id, agentName: agent.name, agentAvatar: agent.config.avatar ?? "✦", skillIds: [], mcpIds: [], mockShopIds: [] }));
+      updateSession(currentSession.id, session => ({ ...session, agentId: agent.id, agentName: agent.name, agentAvatar: agent.config.avatar ?? "✦", skillIds: [], mcpIds: [], mockShopIds: [],guideTargetShop:undefined }));
       return;
     }
     if (agentChatBusyRef.current) return;
@@ -897,7 +928,7 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
     try {
       await consoleApi(authToken, `sessions/${currentSession.id}/agent`, "PUT", { agent_id: agent.id });
       if (epoch !== accountEpochRef.current) return;
-      updateSession(currentSession.id, session => ({ ...session, persisted: true, agentId: agent.id, agentName: agent.name, agentAvatar: agent.config.avatar ?? "✦", skillIds: [], mcpIds: [], mockShopIds: [] }));
+      updateSession(currentSession.id, session => ({ ...session, persisted: true, agentId: agent.id, agentName: agent.name, agentAvatar: agent.config.avatar ?? "✦", skillIds: [], mcpIds: [], mockShopIds: [],guideTargetShop:undefined }));
       setSessionMessage("");
     } catch (e) { if (epoch === accountEpochRef.current) setSessionMessage((e as Error).message); }
     finally { agentChatBusyRef.current = false; }
@@ -1304,7 +1335,7 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
           }
 
           if (eventName === "done" && payload.type === "done") {
-            if (!approval && payload.level !== "warning") updateSession(sessionId, session => ({ ...session, skillIds: [], mcpIds: [], mockShopIds: [] }));
+            if (!approval && payload.level !== "warning") updateSession(sessionId, session => ({ ...session, skillIds: [], mcpIds: [], mockShopIds: [],guideTargetShop:undefined }));
             if (payload.level === "warning") setSessionMessage(payload.detail);
             appendEvent(sessionId, {
               type: "done",
@@ -1390,6 +1421,7 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
         resources = ([ ["skill_ids", "skill", targetSession.skillIds], ["mcp_ids", "mcp", targetSession.mcpIds] ] as const).flatMap(([key, kind, ids]) => (ids ?? []).map(id => ({ id, kind, name: options[key]?.find(item => item.id === id)?.name ?? t("资源不可用") })));
       } catch { setSessionMessage("资源加载失败，请重试。"); return; }
     }
+    if(targetSession.guideTargetShop&&!targetSession.guideTargetShop.presentationMock)resources.push({id:targetSession.guideTargetShop.id,kind:"shop",name:targetSession.guideTargetShop.name});
     const userText = (textOverride ?? input).trim() || "请处理所附文件。";
     const assistantMessageId = createId("msg");
     setInput("");
@@ -1464,10 +1496,10 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
         <p className="navGroupLabel">{t("工作空间")}</p>
 
         <nav className="primaryNav">
-          {([{ key: "create", label: "创作", icon: Palette }, { key: "store", label: "店铺经营", icon: Store }, { key: "explore", label: "探索", icon: Compass }] as const).map(({key, label, icon: Icon}) => <StudioButton key={key} aria-label={t(label)} title={t(label)} className={`navItem${view === key || (key === "store" && view === "task" && currentSession?.listingTaskId) ? " active" : ""}`} aria-current={view === key || (key === "store" && view === "task" && currentSession?.listingTaskId) ? "page" : undefined} onClick={() => { if(key === "store") setStorePublicationContext(null); setView(key); setMobileNav(false); }}><span className="navIcon"><Icon size={18}/></span><span>{label}</span></StudioButton>)}
+          {([{ key: "create", label: "创作", icon: Palette }, { key: "store", label: "店铺经营", icon: Store }, { key: "explore", label: "探索", icon: Compass }] as const).map(({key, label, icon: Icon}) => <StudioButton key={key} aria-label={t(label)} title={t(label)} className={`navItem${(view === key) || (key === "store" && view === "task" && !currentSession?.creativeJob) ? " active" : ""}`} aria-current={(view === key) || (key === "store" && view === "task" && !currentSession?.creativeJob) ? "page" : undefined} onClick={() => { setView(key); setMobileNav(false); }}><span className="navIcon"><Icon size={18}/></span><span>{label}</span></StudioButton>)}
           <StudioButton className={`navItem${["assets", "products", "knowledge"].includes(view) ? " agentNavCurrent" : ""}`} aria-label="资产" title="资产" aria-expanded={assetNavOpen} aria-controls="asset-secondary-nav" onClick={() => setAssetNavOpen(open => !open)}><span className="navIcon"><LibraryBig size={18}/></span><span>资产</span><ChevronRight size={14} style={{ marginLeft: "auto", transform: assetNavOpen ? "rotate(90deg)" : undefined }}/></StudioButton>
           <div id="asset-secondary-nav" className="agentSecondaryNav" hidden={!assetNavOpen}>
-            {([{key: "assets", label: "素材库", icon: Images}, {key: "products", label: "商品库", icon: Package}, {key: "knowledge", label: "知识库", icon: BookOpen}] as const).map(({key, label, icon: Icon}) => <StudioButton key={key} aria-label={t(label)} title={t(label)} className={`navItem${view === key ? " active" : ""}`} aria-current={view === key ? "page" : undefined} onClick={() => { setView(key); setMobileNav(false); }}><span className="navIcon"><Icon size={16}/></span><span>{label}</span></StudioButton>)}
+            {([{key: "assets", label: "素材库", icon: Images}, {key: "products", label: "采集箱", icon: Package}, {key: "knowledge", label: "知识库", icon: BookOpen}] as const).map(({key, label, icon: Icon}) => <StudioButton key={key} aria-label={t(label)} title={t(label)} className={`navItem${view === key ? " active" : ""}`} aria-current={view === key ? "page" : undefined} onClick={() => { setView(key); setMobileNav(false); }}><span className="navIcon"><Icon size={16}/></span><span>{label}</span></StudioButton>)}
           </div>
           <StudioButton aria-label="发布" title="发布" className={`navItem${view === "publish" ? " active" : ""}`} aria-current={view === "publish" ? "page" : undefined} onClick={() => {setView("publish");setMobileNav(false);}}><span className="navIcon"><Send size={18}/></span><span>发布</span></StudioButton>
           <StudioButton className={`navItem${["task", "overview", "plugins", "schedule"].includes(view) ? " agentNavCurrent" : ""}`} aria-label="Agent" title="Agent" aria-expanded={agentNavOpen} aria-controls="agent-secondary-nav" onClick={() => setAgentNavOpen(open => !open)}><span className="navIcon"><Bot size={18}/></span><span>Agent</span><ChevronRight size={14} style={{ marginLeft: "auto", transform: agentNavOpen ? "rotate(90deg)" : undefined }}/></StudioButton>
@@ -1484,11 +1516,11 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
                 key={`${item.label}-${index}`}
                 aria-label={t(item.label)} title={t(item.label)}
                 className={
-                  (item.create ? view === "agent-new" : item.key === view)
+                  (!item.create && item.key === view)
                     ? "navItem active"
                     : "navItem"
                 }
-                onClick={() => { if (item.create) setView("agent-new"); else setView(item.key); setMobileNav(false); }}
+                onClick={() => { if (item.create) createTask(); else setView(item.key); setMobileNav(false); }}
               >
                 <span className="navIcon">
                   <Icon />
@@ -1569,11 +1601,9 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
       </aside>
 
       <section className="workspace figmaWorkspace">
-        <div hidden={view !== "store"} className="storeEntryHost" style={{ height: "100%", minHeight: 0, minWidth: 0 }}><StoreEntry key={storePublicationContext?.key || "store-entry"} embedded publicationContext={storePublicationContext ?? undefined} onSend={sendStoreTask} token={authToken} accountId={currentUser?.id ?? "guest"} /></div>
-        <div hidden={view !== "create" && view !== "explore" && view !== "assets" && view !== "products" && view !== "publish" && !(view === "task" && currentSession?.creativeJob)} className="creativeStudioHost"><CreativeStudio token={authToken} claimShopMocks={claimShopMocks || mockAuth} onPublishToStore={openProductPublication} view={view === "task" && currentSession?.creativeJob ? "conversation" : view === "explore" || view === "assets" || view === "products" || view === "publish" ? view : "create"} onNavigate={setView} conversation={currentSession?.creativeJob} onSession={saveCreativeSession} conversationHeader={currentSession?.creativeJob ? <ConversationHeader key={currentSession.id} title={currentSession.title} agentName="创作助手" disabled={!!sessionBusyId} navigation={<StudioButton className="mobileMenu" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>} fileToggle={null} onRename={title => editSession({target:currentSession,kind:"rename",title})} onExport={() => downloadFile(`${currentSession.title}.md`, currentSession.messages.map(message => `## ${message.role === "user" ? t("你") : "创作助手"}\n\n${message.content}`).join("\n\n"))} /> : undefined} /></div>
+        <div hidden={view !== "store"} className="storeEntryHost" style={{ height: "100%", minHeight: 0, minWidth: 0 }}><StoreEntry key={currentUser?.id??"guest"} embedded onConversation={prompt=>{const fresh={...defaultSession(),agentId:"main",agentName:"MoonClaw 助手",title:prompt,messages:[{id:createId("msg"),role:"user" as Role,content:prompt,createdAt:new Date().toISOString()}]};setSessions(previous=>[fresh,...previous.filter(session=>!isSessionDraft(session))]);setCurrentSessionId(fresh.id);setInput("");setView("task");}} onCreate={()=>{setCreationRequest({mode:"image",id:Date.now()});setView("create");}} onSend={sendStoreTask} token={authToken} accountId={currentUser?.id ?? "guest"} /></div>
+        <div hidden={view !== "create" && view !== "explore" && view !== "assets" && view !== "products" && view !== "publish" && !(view === "task" && currentSession?.creativeJob)} className="creativeStudioHost"><CreativeStudio creationRequest={creationRequest} token={authToken} claimShopMocks={claimShopMocks || mockAuth} onPublishToStore={openProductPublication} view={view === "task" && currentSession?.creativeJob ? "conversation" : view === "explore" || view === "assets" || view === "products" || view === "publish" ? view : "create"} onNavigate={setView} conversation={currentSession?.creativeJob} onSession={saveCreativeSession} conversationHeader={currentSession?.creativeJob ? <ConversationHeader key={currentSession.id} title={currentSession.title} agentName="创作助手" disabled={!!sessionBusyId} navigation={<StudioButton className="mobileMenu" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>} fileToggle={null} onRename={title => editSession({target:currentSession,kind:"rename",title})} onExport={() => downloadFile(`${currentSession.title}.md`, currentSession.messages.map(message => `## ${message.role === "user" ? t("你") : "创作助手"}\n\n${message.content}`).join("\n\n"))} /> : undefined} /></div>
         {view !== "task" && <StudioButton className="mobileMenu scheduleMobileNav" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>}
-
-        {view === "agent-new" && <AgentTaskEntry key={currentUser?.id ?? "guest"} accountId={currentUser?.id ?? "guest"} hasHistory={hasAgentConversation(sessions.filter(session=>!creativeSampleJobs.some(job=>job.id===session.id)))} loading={!!currentUser && (!sessionsHydrated || sessionPages.recent.loading)} historyUnavailable={!!currentUser && sessionPages.recent.error} onStart={() => createTask()} />}
 
         {view === "task" && currentSession && !currentSession.creativeJob && (
           <AssistantConversation
@@ -1586,8 +1616,9 @@ export function AgentWorkbench({initialView="create", mockAuth:initialMockAuth=f
             />}
             accountId={currentUser?.id ?? "guest"} token={authToken} sessionId={currentSession.id} key={currentSession.id} messages={currentSession.messages} status={currentSession.status} input={input} onInputChange={setInput} onSend={(text, files, references) => sendMessage(undefined, text, files, references)} onCancel={stopRun} onApproval={continueWithApproval}
             agentControl={draftAgentControl}
+
             welcome={<div className="heroCopy"><h2>{t("有什么可以帮你？")}</h2></div>}
-            tags={<ChatSkillPicker key={`tags-${currentSession.id}-${currentUser?.id}-${currentSession.agentId}`} token={authToken} agentId={currentSession.agentId ?? "main"} sessionId={currentSession.id} shopValue={currentSession.mockShopIds ?? []} onShopChange={ids => updateSession(currentSession.id, session => ({ ...session, mockShopIds: ids }))} mcpValue={currentSession.mcpIds ?? []} onMcpChange={ids => updateSession(currentSession.id, session => ({ ...session, mcpIds: ids }))} onManageMcps={() => { setCapabilityTab("mcp"); setView("plugins"); }} value={currentSession.skillIds ?? []} onChange={ids => updateSession(currentSession.id, session => ({ ...session, skillIds: ids }))} onManage={() => { setCapabilityTab("skill"); setView("plugins"); }} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} tagsOnly />}
+            tags={<>{currentSession.guideTargetShop&&<span className="guideSelectedShop">{currentSession.guideTargetShop.platform} · {currentSession.guideTargetShop.name}<StudioButton aria-label="移除目标店铺" onClick={()=>updateSession(currentSession.id,session=>({...session,guideTargetShop:undefined}))}>×</StudioButton></span>}<ChatSkillPicker key={`tags-${currentSession.id}-${currentUser?.id}-${currentSession.agentId}`} token={authToken} agentId={currentSession.agentId ?? "main"} sessionId={currentSession.id} shopValue={currentSession.mockShopIds ?? []} onShopChange={ids => updateSession(currentSession.id, session => ({ ...session, mockShopIds: ids }))} mcpValue={currentSession.mcpIds ?? []} onMcpChange={ids => updateSession(currentSession.id, session => ({ ...session, mcpIds: ids }))} onManageMcps={() => { setCapabilityTab("mcp"); setView("plugins"); }} value={currentSession.skillIds ?? []} onChange={ids => updateSession(currentSession.id, session => ({ ...session, skillIds: ids }))} onManage={() => { setCapabilityTab("skill"); setView("plugins"); }} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} tagsOnly /></>}
             leftTools={<><ChatSkillPicker key={`picker-${currentSession.id}-${currentUser?.id}-${currentSession.agentId}`} onUpload={() => document.getElementById("chat-file-upload")?.click()} onUploadFolder={() => document.getElementById("chat-folder-upload")?.click()} onWorkflows={() => { setCapabilityTab("workflow"); setView("plugins"); }} token={authToken} agentId={currentSession.agentId ?? "main"} sessionId={currentSession.id} shopValue={currentSession.mockShopIds ?? []} onShopChange={ids => updateSession(currentSession.id, session => ({ ...session, mockShopIds: ids }))} mcpValue={currentSession.mcpIds ?? []} onMcpChange={ids => updateSession(currentSession.id, session => ({ ...session, mcpIds: ids }))} onManageMcps={() => { setCapabilityTab("mcp"); setView("plugins"); }} value={currentSession.skillIds ?? []} onChange={ids => updateSession(currentSession.id, session => ({ ...session, skillIds: ids }))} onManage={() => { setCapabilityTab("skill"); setView("plugins"); }} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} />
                     </>}
             rightTools={<label className="modelSelect">

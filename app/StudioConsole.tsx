@@ -1,4 +1,5 @@
 "use client";
+import { backgroundErrorMessage } from "../lib/console-api";
 import { StudioButton, StudioInput, StudioTextarea, StudioOverlay } from "./StudioControls";
 import { Hint } from "@/components/hero-ui/tooltip";
 
@@ -121,7 +122,7 @@ export function StudioConsole({ view, token, onLogin, onOpenSession, capabilityT
           const result = await consoleApi<{ resources: Resource[] }>(token, `resources?kind=${kind}`); if (active) setResources(result.resources);
           if (kind === "workflow" || kind === "schedule") { const result = await consoleApi<{ runs: Run[] }>(token, "runs"); if (active) setRuns(result.runs); }
         }
-      } catch (e) { if (active) { if (view === "overview") setOverviewConnection("offline"); setError((e as Error).message); } } finally { if (active) setLoading(false); }
+      } catch (e) { if (active) { if (view === "overview") setOverviewConnection("offline"); setError(backgroundErrorMessage(e)); } } finally { if (active) setLoading(false); }
     };
     void load();
     return () => { active = false; };

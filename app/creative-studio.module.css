@@ -23,3 +23,9 @@
 @media(max-width:1000px){.toolGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.galleryTabs{gap:20px}.exploreMore{display:none}.creationHero::before{inset:0}.controls .generate{margin-left:0}.intro h1{font-size:26px}.content{padding-top:0}}
 @media(max-width:700px){.content{padding:0 16px 20px}.creationHero{padding-top:22px;padding-bottom:18px}.intro{margin:8px 0 22px}.intro h1{font-size:23px}.intro p{font-size:10px}.inspirationGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.galleryTabs{gap:22px}.galleryTabs>button{font-size:12px}.sourceBar>span{display:none}.controls{flex-wrap:wrap}.controls .modelSelect{margin-left:auto}.toolGrid>button{padding:10px 6px}.heroMeta{padding-bottom:15px}.productOptions{grid-template-columns:1fr}.productOptions .art{display:none}.picker{padding:20px}.creationModeHint{display:none}.inspirationImage .art{aspect-ratio:.8}}
 .upload{padding:0}.upload>span{font-size:10px;white-space:nowrap}.studio button:focus-visible,.studio select:focus-visible,.studio textarea:focus-visible{outline:2px solid var(--accentText);outline-offset:3px}
+
+:global(html[data-theme="dark"]) .creationHero::before{background:radial-gradient(ellipse at 20% 40%,#563d7529,transparent 55%),radial-gradient(ellipse at 90% 25%,#29496829,transparent 60%)}
+:global(html[data-theme="dark"]) .studio{--accentText:#d2c1ff;--accentSoft:#352d44}
+:global(html[data-theme="dark"]) .picker,:global(html[data-theme="dark"]) .uploaded,:global(html[data-theme="dark"]) .preview,:global(html[data-theme="dark"]) .sceneCard{background:var(--surface);color:var(--ink);border-color:var(--line)}
+:global(html[data-theme="dark"]) .composer{border-color:var(--line);box-shadow:0 6px 26px #0002}
+:global(html[data-theme="dark"]) .gallerySave{background:#25222ee6;color:var(--ink)}

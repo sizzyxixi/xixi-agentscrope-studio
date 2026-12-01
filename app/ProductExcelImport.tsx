@@ -59,6 +59,7 @@ export function ExcelProductImport({ setBusy, onClose, scenario, onInteract, onS
       <span className={s.uploadIcon}><Upload size={28}/></span>
       <h3>拖拽文件到此处</h3>
       <p>支持 XLSX / XLS / CSV · 最多 2000 行 · 文件不超过 20MB</p>
+      <p>兼容聚水潭、妙手、领星的商品表模板。<br/>仅收录部分商品信息，如标题、SKU 货号、规格、图片、价格、重量和尺寸。</p>
       <div className={s.excelUploadActions}>
         <Button onClick={() => { void createProductTemplate().then(blob => downloadImportFile(blob, '商品导入模板_v2.2.xlsx')).catch(() => setError('模板下载失败，请重试。')); }}><Download size={14}/>下载导入模板</Button>
         <Button className={s.primary} onClick={() => fileRef.current?.click()}>选择本地文件</Button>

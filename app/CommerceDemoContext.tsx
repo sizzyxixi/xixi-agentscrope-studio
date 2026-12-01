@@ -11,9 +11,11 @@ import { productMockVersion, createProductExampleWorkspace, initializeProductWor
 import { restoreSpuCatalog } from "./product-management";
 import { useMaterialLibrary } from "./use-material-library";
 import { materialMediaSeed, refreshMaterialMockDates } from "./material-library-data";
+import { collectionMockVersion, initializeCollectionTaskMocks } from "./product-collection-mocks";
 import { useProductCollection } from "./use-product-collection";
 import { useProductExport } from "./use-product-export";
 import { ProductExportProgress } from "./ProductExportProgress";
+import { initialLinkImportState, restoreLinkImportState } from './link-import-state';
 const useDemoState = () => {
   const productExport=useProductExport();
   const library=useMaterialLibrary();
@@ -28,6 +30,7 @@ const useDemoState = () => {
   const [referenceProducts,setReferenceProducts]=useState<string[]>([]);
   const [referenceSkus,setReferenceSkus]=useState<string[]>([]);
   const [referenceMedia,setReferenceMedia]=useState<string[]>([]);
+  const [productReferenceImages,setProductReferenceImages]=useState<Record<string,string[]>>({});
 
   useEffect(()=>{
     if(!materialReady)return;
@@ -43,6 +46,7 @@ const useDemoState = () => {
     return ()=>clearTimeout(timer);
   },[materialLibrary,materialReady,setLibraryReferences,media,setLinks]);
   const [jobs,setJobs]=useState<CreativeJob[]>([]);
+  const [linkImport,setLinkImport]=useState(initialLinkImportState);
   const [notice,updateNotice]=useState("");
   const toast=useToast();
   const setNotice=useCallback((value:string)=>{updateNotice(value);if(value)toast.info(value,"creative-demo");},[toast]);
@@ -66,7 +70,8 @@ const useDemoState = () => {
       read.onsuccess=()=>{
         if(disposed)return;
         const saved=initializeProductWorkspace(read.result);
-        if(read.result?.collectionTasks)setCollectionTasks(read.result.collectionTasks);
+        setCollectionTasks(initializeCollectionTaskMocks(read.result));
+        setLinkImport(restoreLinkImportState(read.result?.linkImport));
         if(saved){setCatalog(restoreSpuCatalog((saved.products??[]).map(fillProductDetailMock),saved.links??[]));setMedia([...(saved.media??mediaSeed).map(refreshMaterialMockDates).map((media:Media)=>media.url.startsWith("/creative/videos/santal-film-")?{...media,url:"",placeholder:true,poster:"/creative/video-previews/editing-poster-v1.jpg"}:({...media,url:/\/creative\/generated\/perfume-santal-v1\.(png|jpg)$/.test(media.url)?perfumeArtwork:media.url})),...[...materialMediaSeed,...creativeSampleMedia].filter(m=>!saved.media?.some((item:Media)=>item.id===m.id))]);setJobs(saved.jobs??[]);setSocialAccounts(saved.socialAccounts??socialAccountSeed);setPublishPlans(saved.publishPlans??[]);}
         setStorage({db:db!,key});setWorkspaceStorageStatus("ready");
       };
@@ -78,10 +83,10 @@ const useDemoState = () => {
     if(!storage)return;
     try{
         const tx=storage.db.transaction("workspace","readwrite");
-        tx.objectStore("workspace").put({productMockVersion,products,media,links,jobs,socialAccounts,publishPlans,collectionTasks},storage.key);
+        tx.objectStore("workspace").put({productMockVersion,collectionMockVersion,products,media,links,jobs,socialAccounts,publishPlans,collectionTasks,linkImport},storage.key);
         tx.onerror=()=>setNotice("本地存储空间不足，修改暂未保存，请清理浏览器存储。");
     }catch{queueMicrotask(()=>setNotice("保存本地素材失败，请刷新后重试。"));}
-  },[storage,products,media,links,jobs,socialAccounts,publishPlans,collectionTasks,setNotice]);
+  },[storage,products,media,links,jobs,socialAccounts,publishPlans,collectionTasks,linkImport,setNotice]);
   const loadProductExamples=useCallback(()=>{
     if(!storage||products.length)return;
     const examples=createProductExampleWorkspace();
@@ -91,9 +96,10 @@ const useDemoState = () => {
     setNotice(`已载入 ${examples.products.length} 个示例商品。`);
   },[storage,products.length,setNotice]);
   const [productTab,setProductTab]=useState("基础资料");
-  const [productMaterialFocus,setProductMaterialFocus]=useState<{mediaId:string;key:string}|null>(null);
+  const [productMaterialFocus,setProductMaterialFocus]=useState<{mediaId:string;key:string;skuId?:string}|null>(null);
   const [activeProduct,setActiveProduct]=useState<string|null>(null);
-  return {...library,...collection,productExport,workspaceStorageStatus,collectionReady:!!storage,loadProductExamples,socialAccounts,setSocialAccounts,publishPlans,setPublishPlans,products,setProducts,media,setMedia,links,setLinks,jobs,setJobs,notice,setNotice,activeProduct,setActiveProduct,productMaterialFocus,setProductMaterialFocus,productTab,setProductTab,referenceProducts,setReferenceProducts,referenceSkus,setReferenceSkus,referenceMedia,setReferenceMedia};
+  const [activeProductSku,setActiveProductSku]=useState('');
+  return {...library,...collection,linkImport,setLinkImport,productExport,workspaceStorageStatus,collectionReady:!!storage,loadProductExamples,socialAccounts,setSocialAccounts,publishPlans,setPublishPlans,products,setProducts,media,setMedia,links,setLinks,jobs,setJobs,notice,setNotice,activeProduct,setActiveProduct,activeProductSku,setActiveProductSku,productMaterialFocus,setProductMaterialFocus,productTab,setProductTab,referenceProducts,setReferenceProducts,referenceSkus,setReferenceSkus,referenceMedia,setReferenceMedia,productReferenceImages,setProductReferenceImages};
 };
 export type DemoStore = ReturnType<typeof useDemoState>;
 export function CommerceDemoProvider({children}:{children:ReactNode}){const state=useDemoState();return <CommerceContext.Provider value={state}>{children}<ProductExportProgress {...state.productExport}/></CommerceContext.Provider>;}

@@ -39,6 +39,8 @@ def probe(base, commit):
                 if json.load(response)['commit'] != commit:
                     raise ValueError('Unexpected release')
             for route in ['/', '/products-demo', '/materials-demo', '/store-demo',
+                          '/new-user-guide', '/new-user-guide/examples/undecided',
+                          '/new-user-guide/examples/targeted', '/new-user-guide/examples/learning',
                           '/api/console/health']:
                 with urlopen(base + route, timeout=10) as response:
                     if response.status != 200:
@@ -58,6 +60,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('--commit', required=True)
+    parser.add_argument('--prebuilt', action='store_true',
+                        help='Release an existing image whose revision label matches the commit')
     args = parser.parse_args()
     source = args.source.resolve()
     if not re.fullmatch(r'[0-9a-f]{40}', args.commit):
@@ -105,9 +109,19 @@ def main():
                               'moonclaw-db-postgres-1']}
     metadata = {'commit': args.commit, 'release': release,
                 'built_at': datetime.datetime.utcnow().isoformat() + 'Z'}
-    (source / 'public' / 'release.json').write_text(json.dumps(metadata) + '\n')
-    run('docker', 'build', '-f', str(source / 'deploy/railway/Dockerfile.web'),
-        '-t', image, str(source))
+    if args.prebuilt:
+        revision = output('docker', 'image', 'inspect', '--format',
+                          '{{index .Config.Labels "org.opencontainers.image.revision"}}', image)
+        if revision != args.commit:
+            raise RuntimeError('Prebuilt image revision does not match the release commit')
+        created = output('docker', 'image', 'inspect', '--format',
+                         '{{index .Config.Labels "org.opencontainers.image.created"}}', image)
+        if created and created != '<no value>':
+            metadata['built_at'] = created
+    else:
+        (source / 'public' / 'release.json').write_text(json.dumps(metadata) + '\n')
+        run('docker', 'build', '-f', str(source / 'deploy/railway/Dockerfile.web'),
+            '-t', image, str(source))
     preview = output('docker', 'run', '-d', '--rm', '--network', 'agentscope-ecs_default',
                      '-e', 'AGENTSCOPE_SERVICE_URL=http://backend:8790',
                      '-p', '127.0.0.1::8080', image)

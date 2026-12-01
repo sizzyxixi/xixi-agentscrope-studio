@@ -9,13 +9,13 @@ import { useCommerceDemo } from './CommerceDemoContext';
 import { uid, type Product } from './commerce-demo-data';
 import { productCode, productTitle } from './product-fields';
 import { skuCode, skuImageUrls, skuSpec } from './sku-fields';
-import { associateMaterial } from './material-product-link';
+import { associateScopedMaterial } from './scoped-product-materials';
 import { materialProductSuggestions } from './material-product-search';
 import s from './material-product-link.module.css';
 
 type Target = { productId: string; skuId?: string };
 
-export function MaterialProductLinkDialog({ mediaId, onClose, onOpenProduct }: { mediaId: string; onClose: () => void; onOpenProduct: (id: string, mediaId?: string) => void }) {
+export function MaterialProductLinkDialog({ mediaId, onClose, onOpenProduct }: { mediaId: string; onClose: () => void; onOpenProduct: (id: string, mediaId?: string, skuId?: string) => void }) {
   const d = useCommerceDemo();
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState<Target | null>(null);
@@ -39,18 +39,18 @@ export function MaterialProductLinkDialog({ mediaId, onClose, onOpenProduct }: {
   const confirm = () => {
     if (!validTarget || !product || unavailable || !media || !d.collectionReady) { setError('商品或素材已不可用，请重新选择。'); return; }
     try {
-      const scope = selectedSku ? [selectedSku.id] : [];
+      const scope = selectedSku?.id;
       // Keep the current source name; this dialog only changes the association target.
-      associateMaterial(d.links, product, media, scope, media.type === 'video' ? '商品视频' : '商品图片', 'validate', media.name);
+      associateScopedMaterial(d.links, product, media, scope, 'validate', media.name);
       const linkId = uid('link');
-      d.setLinks(old => associateMaterial(old, product, media, scope, media.type === 'video' ? '商品视频' : '商品图片', linkId, media.name));
+      d.setLinks(old => associateScopedMaterial(old, product, media, scope, linkId, media.name));
       d.setMaterialLibrary(old => ({ ...old, metadata: { ...old.metadata, [mediaId]: { ...old.metadata[mediaId], collection: true } } }));
       setDone(true); setError(''); d.setNotice('素材已关联到商品，并保留在素材库中。');
     } catch (cause) { setError(cause instanceof Error ? cause.message : '关联失败，请重试。'); }
   };
   const resource = media && <div className={s.resource}><Image src={media.type === 'video' ? media.poster || '/creative/video-previews/product-poster-v1.jpg' : media.url} alt={media.name} width={52} height={52} unoptimized/><div><strong>{media.name}</strong><span>{media.type === 'video' ? '视频' : '图片'}</span></div>{media.type === 'video' && <Video size={18}/>}</div>;
   return <MaterialModal title={done ? '关联成功' : '关联商品'} onClose={onClose} wide className={s.dialog}>
-    {done ? <><div className={`${f.body} ${s.success}`}><CheckCircle2 size={34}/><h3>已关联到「{product ? productTitle(product) : '商品'}」</h3><p>{selectedSku ? `SKU ${skuCode(selectedSku)}` : '商品共用'} · {media?.name}</p>{resource}</div><FormDialogFooter><button className={f.secondaryButton} onClick={() => { setDone(false); setTarget(null); setExpanded(new Set()); setQuery(''); }}>继续关联其他商品</button><button className={f.primaryButton} disabled={!validTarget || unavailable} onClick={() => { if (product) { onOpenProduct(product.id, mediaId); onClose(); } }}>查看商品素材<ArrowUpRight size={15}/></button></FormDialogFooter></> : <>
+    {done ? <><div className={`${f.body} ${s.success}`}><CheckCircle2 size={34}/><h3>已关联到「{product ? productTitle(product) : '商品'}」</h3><p>{selectedSku ? `SKU ${skuCode(selectedSku)}` : '商品共用'} · {media?.name}</p>{resource}</div><FormDialogFooter><button className={f.secondaryButton} onClick={() => { setDone(false); setTarget(null); setExpanded(new Set()); setQuery(''); }}>继续关联其他商品</button><button className={f.primaryButton} disabled={!validTarget || unavailable} onClick={() => { if (product) { onOpenProduct(product.id, mediaId, selectedSku?.id || ''); onClose(); } }}>查看商品素材<ArrowUpRight size={15}/></button></FormDialogFooter></> : <>
       <div className={f.body}>{resource}<label className={s.search}><Search size={16}/><input aria-label="搜索关联商品" placeholder="输入商品标题、编码或 SKU 货号" autoFocus value={query} onChange={event => search(event.target.value)}/></label>
         <div className={s.resultHeading} aria-live="polite">{query.trim() ? `找到 ${suggestions.length} 个匹配商品，可展开选择 SKU` : '输入关键词后显示匹配商品，支持选择商品共用或单个 SKU'}</div>
         <div className={s.products} role="group" aria-label="关联目标搜索结果">

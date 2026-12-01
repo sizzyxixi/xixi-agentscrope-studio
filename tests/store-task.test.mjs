@@ -42,3 +42,10 @@ test('batch publication uses normal selected-agent chat and carries every select
   await assert.rejects(prepareStoreTask('test-token',{...task,publication}),/平台不一致/);assert.equal(calls.length,1);
  }finally{globalThis.fetch=original;}
 });
+
+test('oversized publication cannot create a session or upload files', async () => {
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;return Response.json({session_id:'unexpected'});};
+ const publication={shop:{id:'s',name:'店铺',platform:'Shopee',site:'SG',currency:'SGD'},products:[{id:'p',businessId:'1',image:'',fields:{},skus:Array.from({length:101},(_,i)=>({id:String(i),sku_code:String(i)}))}]};
+ try{await assert.rejects(prepareStoreTask('token',{...task,publication,files:[new File(['x'],'x.txt')]}),/最多选择 100 个 SKU/);assert.equal(calls,0);}finally{globalThis.fetch=original;}
+});

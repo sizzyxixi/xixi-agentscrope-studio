@@ -1,4 +1,6 @@
 "use client";
+import Image from "next/image";
+import { videoProductCards } from "./product-video-context";
 import { outputAssociations } from "./product-management";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -48,7 +50,7 @@ export function CreativeConversation({job,header,onChange,onNavigate,onOpenProdu
     const id=uid("output");
     const media:Media={id,name:`${job.title} · ${job.mediaIds.length+1}`,url:job.editorKind?(d.media.find(m=>m.id===job.mediaIds[job.mediaIds.length-1])?.url??artwork(text,job.mediaIds.length)):artwork(text,job.mediaIds.length),type:"image",source:"对话创作",jobId:job.id,createdAt:new Date().toISOString()};
     if(job.mode!=="video"){d.setMedia(old=>[media,...old]);d.setLinks(old=>[...old,...outputAssociations(job,[id],d.products)]);}
-    onChange({...job,platform:promptFieldContext(promptParameters).platform??job.platform,language:job.mode==="video"?videoSettings.language:promptFieldContext(promptParameters).language??job.language,site:job.mode==="video"?videoSettings.country:job.site,amount:job.mode==="video"?(keepsSourceDuration(tool??"")?"原片":String(videoSettings.duration)):job.amount,promptFields:promptParameters,ratio,quality,tool:tool??"自由创作",fields:{...job.fields,model,languageModel,...(job.mode==="video"?{videoDuration:String(videoSettings.duration),videoCountry:videoSettings.country,videoLanguage:videoSettings.language,videoStage:"planning"}:{})},mediaIds:job.mode==="video"?job.mediaIds:[...job.mediaIds,id],messages:[...job.messages,{role:"user",text,libraryReferences:structuredClone(d.libraryReferences),promptFields:structuredClone(promptParameters),referenceIds:[...d.referenceMedia],productIds:[...d.referenceProducts]},{role:"assistant",text:job.mode==="video"?"已更新视频处理方案，请确认本轮调整要求。":"已根据你的要求调整。",mediaIds:job.mode==="video"?[]:[id],trace:creativeTurnTrace({...job,ratio,quality,tool:tool??"自由创作",site:job.mode==="video"?videoSettings.country:job.site},1,new Date().toISOString())}]});
+    onChange({...job,platform:promptFieldContext(promptParameters).platform??job.platform,language:job.mode==="video"?videoSettings.language:promptFieldContext(promptParameters).language??job.language,site:job.mode==="video"?videoSettings.country:job.site,amount:job.mode==="video"?(keepsSourceDuration(tool??"")?"原片":String(videoSettings.duration)):job.amount,promptFields:promptParameters,ratio,quality,tool:tool??"自由创作",fields:{...job.fields,model,languageModel,...(job.mode==="video"?{videoDuration:String(videoSettings.duration),videoCountry:videoSettings.country,videoLanguage:videoSettings.language,videoStage:"planning"}:{})},mediaIds:job.mode==="video"?job.mediaIds:[...job.mediaIds,id],messages:[...job.messages,{role:"user",text,libraryReferences:structuredClone(d.libraryReferences),promptFields:structuredClone(promptParameters),referenceIds:[...d.referenceMedia],productIds:[...d.referenceProducts],skuIds:[...d.referenceSkus],productReferenceImages:structuredClone(d.productReferenceImages)},{role:"assistant",text:job.mode==="video"?"已更新视频处理方案，请确认本轮调整要求。":"已根据你的要求调整。",mediaIds:job.mode==="video"?[]:[id],trace:creativeTurnTrace({...job,ratio,quality,tool:tool??"自由创作",site:job.mode==="video"?videoSettings.country:job.site},1,new Date().toISOString())}]});
     setPrompt("");d.setLibraryReferences([]);d.setReferenceMedia([]);d.setReferenceProducts([]);d.setReferenceSkus([]);
   };
   const applyEdit=(value:EditSubmission)=>{
@@ -78,14 +80,18 @@ export function CreativeConversation({job,header,onChange,onNavigate,onOpenProdu
           const outputIds=message.mediaIds??(message.role==="assistant"&&index===1?job.mediaIds.filter(id=>!job.messages.slice(2).some(m=>m.mediaIds?.includes(id))):[]);
           const referenceIds=message.referenceIds??(index===0?job.referenceIds:[]);
           const productNames=index===0?job.snapshot.filter(p=>job.productIds.includes(p.id)).map(p=>p.name):d.products.filter(p=>message.productIds?.includes(p.id)).map(p=>p.name);
+          const videoCards=job.mode==="video"&&message.role==="user"?videoProductCards(index===0?job.snapshot:d.products,index===0?job.productIds:message.productIds||[],index===0?job.skuIds:message.skuIds||[],d.links,d.media):[];
+          const embeddedImages=new Set(job.mode==="video"?Object.values(message.productReferenceImages||{}).flat():[]);
+          const visibleReferenceIds=referenceIds.filter(id=>!embeddedImages.has(id));
           const messageFields=message.promptFields??(index===0?initialParameters:[]);
           const editMessageField=(key:string,value:string)=>{
             const next=job.mode==="video"?changeVideoPromptField(messageFields,key,value):changePromptField(messageFields,key,value);setPromptParameters(next);
             onChange({...job,...(index===0?{prompt:serializeCreativePrompt(message.text,next)}:{}),platform:promptFieldContext(next).platform??job.platform,language:promptFieldContext(next).language??job.language,fields:{...job.fields,...(job.mode==="video"?{videoStage:"planning"}:{})},promptFields:next,messages:job.messages.map((item,i)=>i===index?{...item,promptFields:next}:item)});
           };
           const content=<>
-            {productNames.length>0&&<div className={s.references}>{productNames.map(name=><span key={name}><Package size={13}/>{name}</span>)}</div>}
-            {referenceIds.length>0&&<div className={s.attachments}>{d.media.filter(media=>referenceIds.includes(media.id)).map(media=><div key={media.id}><MediaThumb item={media}/></div>)}</div>}
+            {videoCards.length>0&&<div className={s.videoProductCards} aria-label="商品资料">{videoCards.map(card=><span key={card.key}>{card.image?<Image src={card.image} alt="" width={40} height={40} unoptimized/>:<Package size={20}/>}<strong title={card.label}>{card.label}</strong></span>)}</div>}
+            {job.mode!=="video"&&productNames.length>0&&<div className={s.references}>{productNames.map(name=><span key={name}><Package size={13}/>{name}</span>)}</div>}
+            {visibleReferenceIds.length>0&&<div className={s.attachments}>{d.media.filter(media=>visibleReferenceIds.includes(media.id)).map(media=><div key={media.id}><MediaThumb item={media}/></div>)}</div>}
             {message.role==="user"&&<MaterialTaskReferences resources={message.libraryReferences??(index===0?savedLibraryReferences(job.fields.libraryReferences):[])}/>}
             <p>{message.text}</p>
             {message.role==="user"&&messageFields.length>0&&<StructuredPrompt fields={messageFields} onChange={editMessageField} compact/>}

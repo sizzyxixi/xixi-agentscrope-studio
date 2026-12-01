@@ -1,4 +1,5 @@
 "use client";
+import { backgroundErrorMessage } from "../lib/console-api";
 import { StudioButton } from "./StudioControls";
 import { Hint } from "@/components/hero-ui/tooltip";
 
@@ -40,7 +41,7 @@ export function AgentMarket({ token, search, mine, onEdit, onChat }: { token: st
       if (initial) setLoading(true);
       void consoleApi<{ agents: AgentProfile[] }>(token, "agents", "GET", undefined, controller.signal)
         .then(result => { if (active) setAgents(result.agents); })
-        .catch(e => { if (active) setError((e as Error).message); })
+        .catch(e => { if (active) setError(backgroundErrorMessage(e)); })
         .finally(() => { if (active) setLoading(false); });
     });
     return () => { active = false; controller.abort(); };

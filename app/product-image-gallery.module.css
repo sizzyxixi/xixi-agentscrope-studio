@@ -1,0 +1,20 @@
+.gallery { min-width: 0; width: 100%; }
+.mainImage { display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.mainImage > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.placeholder { display: grid; justify-items: center; gap: 12px; color: var(--muted); font-size: 12px; }
+.thumbnails { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding: 3px 2px 9px; margin: 11px -2px 0; }
+.thumbnail { display: grid; place-items: center; flex: 0 0 64px; width: 64px; height: 64px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--muted); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.thumbnail > img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 4px; }
+.thumbnail:hover { border-color: var(--secondary); }
+.thumbnail[aria-pressed=true] { border-color: #1677ff; box-shadow: 0 0 0 1px #1677ff; }
+.thumbnail:focus-visible { outline: 2px solid #1677ff; outline-offset: 2px; }
+
+.mainImage{position:relative}
+.primaryTag{position:absolute;top:12px;left:12px;padding:3px 8px;border-radius:5px;background:#fffffff0;border:1px solid var(--line);color:var(--secondary);font-size:11px;line-height:1.5}
+.imageMenu{position:absolute;top:10px;right:10px;opacity:0;transition:opacity .15s}
+.mainImage:hover .imageMenu,.mainImage:focus-within .imageMenu,.imageMenu:has([aria-expanded=true]){opacity:1}
+.more{display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--secondary);box-shadow:0 2px 6px #00000012;cursor:pointer}
+.upload{border-style:dashed;color:var(--muted);background:var(--surface)}.upload:hover{color:var(--ink);border-color:var(--secondary)}.upload:disabled{opacity:.5;cursor:wait}
+.delete{color:var(--error,#c2413a)!important}.spinning{animation:gallery-spin 1s linear infinite}@keyframes gallery-spin{to{transform:rotate(360deg)}}
+@media(hover:none){.imageMenu{opacity:1}}@media(prefers-reduced-motion:reduce){.imageMenu,.thumbnail{transition:none}.spinning{animation:none}}
+.skuWithImage{display:grid;grid-template-columns:176px minmax(0,1fr);gap:22px;align-items:stretch}.skuUpload{position:relative;display:grid;place-items:center;min-height:176px;overflow:hidden;border:1px dashed var(--line);border-radius:8px;background:var(--surface);color:var(--muted);cursor:pointer;padding:0;align-self:stretch}.skuUpload>span:not(.replaceLabel){display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12px}.skuUpload>img{position:absolute;width:100%;height:100%;inset:0;object-fit:contain}.skuUpload:hover{border-color:var(--secondary);color:var(--ink)}.skuUpload:focus-visible{outline:2px solid var(--ink);outline-offset:3px}.skuUpload:disabled{opacity:.55;cursor:wait}.replaceLabel{position:absolute;bottom:0;left:0;right:0;background:#0009;color:white;font-size:12px;padding:8px;opacity:0;transition:opacity .15s}.skuUpload:hover .replaceLabel,.skuUpload:focus-visible .replaceLabel{opacity:1}@media(max-width:700px){.skuWithImage{grid-template-columns:120px minmax(0,1fr);gap:14px}.skuUpload{min-height:120px}}@media(max-width:460px){.skuWithImage{grid-template-columns:minmax(0,1fr)}.skuUpload{height:150px;min-height:150px}}@media(hover:none){.replaceLabel{opacity:1}}@media(prefers-reduced-motion:reduce){.replaceLabel{transition:none}}

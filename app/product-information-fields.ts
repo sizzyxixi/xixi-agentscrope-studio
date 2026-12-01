@@ -1,7 +1,7 @@
 import type { Product } from './commerce-demo-data';
 import { productFieldValues, productGatheredAt, productIngredient, productEfficacy, productSourceUrl, productSourceType, productSupplySource, sourceTypes, supplySources, type ProductsRow } from './product-fields';
 
-import { productSalesSpecifications, type SalesSpecification } from './product-sales-specifications';
+import type { SalesSpecification } from './product-sales-specifications';
 
 export type ProductInformationFact = { key: keyof ProductsRow; label: string; value: string; json?: boolean; specifications?: SalesSpecification[]; link?: boolean; wide?: boolean };
 export type ProductInformationSection = { id: string; title: string; fields: ProductInformationFact[]; collapsed?: boolean };
@@ -31,13 +31,11 @@ export function productInformationSections(product: Product): ProductInformation
     { id: 'basic', title: '基础信息', fields: [
       editable('cn_title', '中文产品标题'), editable('title', '英文产品标题'),
       editable('cn_description', '中文描述', { wide: true }), editable('description', '英文描述', { wide: true }),
-      editable('spu_code', '父商品编码'), editable('brand_name', '品牌名称'),
+      editable('spu_code', '父商品编码'), editable('brand_name', '品牌名称'), editable('category_name', '类目名称'),
       fact('supply_source', '货源', { value: enumValue(productSupplySource(product), supplySources) }),
-      fact('variables', '销售规格', { json: true, wide: true, specifications: productSalesSpecifications(product.variables) }),
       editable('target_user', '目标用户'), editable('keyword', '关键字'), editable('remarks', '备注', { wide: true }),
     ] },
     { id: 'more', title: '更多资料', collapsed: true, fields: [
-      editable('category_name', '类目名称'),
       fact('ingredient', '成分', { value: productIngredient(product) }), fact('efficacy', '功效', { value: productEfficacy(product) }),
       fact('source_type', '采集类型', { value: enumValue(productSourceType(product), sourceTypes) || product.source }),
       fact('source_product_id', '来源商品 ID'),

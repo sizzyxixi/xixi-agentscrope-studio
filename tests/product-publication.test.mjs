@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { extname } from 'node:path';
 import test from 'node:test';
 registerHooks({ resolve(specifier, context, next) { return next(specifier.startsWith('.') && !extname(specifier) && /\/(app|lib)\//.test(context.parentURL || '') ? `${specifier}.ts` : specifier, context); } });
-const { createProductPublicationContext, publicationPrompt, publicationProductMessage, publicationSkuCount, publicationAgentId } = await import('../app/product-publication.ts');
+const { createProductPublicationContext, publicationPrompt, publicationProductMessage, publicationSkuCount, publicationAgentId, publicationSkuCards, removePublicationSku, publicationSelectionCount } = await import('../app/product-publication.ts');
 const product = { id: 'p-1', products_id: '9007199254740993123', name: '陶瓷杯', code: 'CUP', brand: '品牌', category: '水具', source: '1688', audience: '', selling: '', material: '', dimensions: '', packaging: '', skus: [{ id: 'white', code: 'CUP-W', color: '白', spec: '白色', price: '0.00' }, { id: 'black', code: 'CUP-B', color: '黑', spec: '黑色' }] };
 const other = { ...product, id: 'p-2', products_id: '9007199254740993124', name: '随行水瓶', code: 'BOTTLE', skus: [{ id: 'bottle', code: 'BOT-500', color: '', spec: '500ml' }] };
 const shop = { id: 'shop-sg', name: '家居旗舰店', platform: 'Lazada', site: 'SG', currency: 'SGD', active: true, authorized: true };
@@ -59,4 +59,40 @@ test('sent and reloaded conversations render product cards and the user prompt i
  assert.deepEqual(readPublicationMessage(JSON.parse(JSON.stringify(message))),preview);
  assert.equal(readPublicationMessage('一般经营消息'),null);
  for(const data of [{version:1,shop:{name:'店铺',site:'SG',platform:'Lazada'},products:[{cn_title:'商品',skus:[]}]},{version:2,products:[]},null])assert.equal(readPublicationMessage(`${publicationMessageStart}\n${JSON.stringify(data)}\n${publicationMessageEnd}\n文字`),null);
+});
+
+test('each selected SKU gets an independent card and thumbnail, and removing one leaves its sibling intact', () => {
+  const scopes = [{ productId: product.id, skuIds: ['white', 'black'] }];
+  const context = createProductPublicationContext([product], scopes, shop, (_product, skuId) => `/${skuId}.jpg`);
+  assert.deepEqual(publicationSkuCards(context).map(card => [card.skuId, card.code, card.image]), [['white', 'CUP-W', '/white.jpg'], ['black', 'CUP-B', '/black.jpg']]);
+  const next = removePublicationSku(context, product.id, 'white');
+  assert.equal(publicationSkuCount(context), 2); assert.equal(publicationSkuCount(next), 1);
+  assert.deepEqual(publicationSkuCards(next).map(card => card.code), ['CUP-B']);
+  const preview = readPublicationMessage(publicationProductMessage(context) + '刊登这些商品');
+  assert.deepEqual(preview.products.map(card => [card.codes, card.image, card.spec]), [[['CUP-W'], '/white.jpg', '白色'], [['CUP-B'], '/black.jpg', '黑色']]);
+  assert.equal(removePublicationSku(next, product.id, 'black'), undefined);
+  assert.ok(!publicationProductMessage(next).includes('CUP-W'));
+});
+
+test('publication permits 100 unique SKUs across products and rejects 101 without truncation', () => {
+  const many = { ...product, skus: Array.from({ length: 101 }, (_, i) => ({ id: `sku-${i}`, code: `SKU-${i}`, spec: String(i), color: '' })) };
+  const hundred = [{ productId: many.id, skuIds: many.skus.slice(0, 100).map(sku => sku.id) }];
+  const before = JSON.stringify(hundred);
+  assert.equal(publicationSkuCount(createProductPublicationContext([many], hundred, shop)), 100);
+  assert.equal(publicationSelectionCount([...hundred, hundred[0]]), 100);
+  const mixed = [{ productId: many.id, skuIds: many.skus.slice(0, 99).map(sku => sku.id) }, { productId: other.id, skuIds: ['bottle'] }];
+  const context = createProductPublicationContext([many, other], mixed, shop);
+  assert.equal(publicationSkuCount(context), 100);
+  assert.equal(publicationSkuCards(context).length, 100);
+  assert.equal(readPublicationMessage(publicationProductMessage(context) + publicationPrompt(context)).products.length, 100);
+  assert.throws(() => createProductPublicationContext([many], [{ productId: many.id, skuIds: many.skus.map(sku => sku.id) }], shop), /最多选择 100 个 SKU/);
+  assert.throws(() => createProductPublicationContext([many, other], [...hundred, { productId: other.id, skuIds: ['bottle'] }], shop), /最多选择 100 个 SKU/);
+  assert.equal(JSON.stringify(hundred), before);
+});
+
+test('legacy grouped messages expand into separate SKU cards without rewriting stored content', () => {
+  const data = { version: 1, shop, products: [{ cn_title: '陶瓷杯', image: '/old.jpg', skus: [{ sku_code: 'W', spec: '白色' }, { sku_code: 'B', spec: '黑色' }] }] };
+  const message = `${publicationMessageStart}\n${JSON.stringify(data)}\n${publicationMessageEnd}\n将这些商品刊登`;
+  assert.deepEqual(readPublicationMessage(message).products.map(card => card.codes), [['W'], ['B']]);
+  assert.equal(readPublicationMessage(message).text, '将这些商品刊登');
 });

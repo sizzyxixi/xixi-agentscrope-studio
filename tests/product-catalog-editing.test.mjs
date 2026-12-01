@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { extname } from 'node:path';
 import test from 'node:test';
 registerHooks({ resolve(specifier, context, next) { return next(specifier.startsWith('.') && !extname(specifier) && context.parentURL?.includes('/app/') ? `${specifier}.ts` : specifier, context); } });
-const { removeProductSku, saveProductDraft } = await import('../app/product-editor.ts');
+const { deleteProductScopes, removeProductSku, saveProductDraft } = await import('../app/product-editor.ts');
 const { skuClaimRecords } = await import('../app/product-claim-records.ts');
 const { productFieldValues } = await import('../app/product-fields.ts');
 const { skuFieldValues } = await import('../app/sku-fields.ts');
@@ -81,4 +81,50 @@ test('inline SKU editing preserves freshly refreshed ownership and source metada
   const current = { ...product, skus: [{ ...product.skus[0], customer_id: 99, variants: { opaque: 'latest' }, batch_no: 'latest-batch' }, product.skus[1]] };
   const saved = saveProductDraft(current, product.skus, productFieldValues(product), [current], now);
   assert.equal(saved.skus[0].customer_id, 99); assert.deepEqual(saved.skus[0].variants, { opaque: 'latest' }); assert.equal(saved.skus[0].batch_no, 'latest-batch');
+});
+
+test('batch deletion accepts a single selected SKU and preserves its parent, siblings and shared assets', () => {
+  const before = structuredClone({ product, links });
+  const next = deleteProductScopes([product], links, [{ productId: 'p', skuIds: ['one', 'one'], full: false }]);
+  assert.equal(next.products.length, 1);
+  assert.deepEqual(next.products[0].skus.map(sku => sku.id), ['two']);
+  assert.deepEqual(next.deletedProductIds, []); assert.deepEqual(next.deletedSkuIds, ['one']);
+  assert.deepEqual(next.links.map(link => [link.id, link.skuIds]), [['shared', []], ['both', ['two']], ['other', ['one']]]);
+  assert.deepEqual({ product, links }, before);
+});
+
+test('batch deletion mixes whole products and partial SKU selections without affecting unrelated products', () => {
+  const other = { ...product, id: 'other', skus: [{ ...product.skus[0], id: 'third' }] };
+  const untouched = { ...other, id: 'untouched' };
+  const next = deleteProductScopes([product, other, untouched], links, [
+    { productId: 'p', skuIds: ['one'], full: false },
+    { productId: 'other', skuIds: ['third'], full: true },
+  ]);
+  assert.deepEqual(next.products.map(product => product.id), ['p', 'untouched']);
+  assert.strictEqual(next.products[1], untouched);
+  assert.deepEqual(next.deletedProductIds, ['other']); assert.deepEqual(next.deletedSkuIds, ['one', 'third']);
+  assert.ok(next.links.every(link => link.productId !== 'other'));
+});
+
+test('stale or broadened batch deletion scopes reject the entire operation without mutation', () => {
+  const other = { ...product, id: 'other' };
+  const before = structuredClone({ product, other, links });
+  for (const scope of [
+    { productId: 'other', skuIds: ['missing'], full: false },
+    { productId: 'other', skuIds: ['one'], full: true },
+    { productId: 'deleted', skuIds: ['one'], full: false },
+    { productId: 'other', skuIds: [], full: false },
+  ]) assert.throws(() => deleteProductScopes([product, other], links, [{ productId: 'p', skuIds: ['one', 'two'], full: true }, scope]), /重新选择/);
+  const newer = { ...product, skus: [...product.skus, { id: 'appended', code: 'NEW' }] };
+  assert.throws(() => deleteProductScopes([newer], links, [{ productId: 'p', skuIds: ['one', 'two'], full: true }]), /重新选择/);
+  assert.throws(() => deleteProductScopes([product], links, []), /请先选择/);
+  assert.deepEqual({ product, other, links }, before);
+});
+
+test('batch deletion uses the confirmed scope and does not promote a partial selection to a parent deletion', () => {
+  const single = { ...product, skus: [product.skus[0]] };
+  const next = deleteProductScopes([single], links, [{ productId: 'p', skuIds: ['one'], full: false }]);
+  assert.equal(next.products[0].skus.length, 0); assert.deepEqual(next.deletedProductIds, []);
+  const empty = { ...product, skus: [] };
+  assert.equal(deleteProductScopes([empty], links, [{ productId: 'p', skuIds: [], full: true }]).products.length, 0);
 });

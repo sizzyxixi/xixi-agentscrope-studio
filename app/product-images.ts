@@ -1,4 +1,39 @@
-import type { Association, Media } from './commerce-demo-data';
+import type { Association, Media, Product } from './commerce-demo-data';
+
+/** Source pictures first, then available linked pictures, without repeating the cover. */
+export function productDetailGalleryImages(product: Product, links: Association[], media: Media[], skuId?: string) {
+  const result: { url: string; name: string }[] = [];
+  const seen = new Set<string>();
+  const add = (url: unknown, name: unknown) => {
+    if (typeof url !== 'string') return;
+    const value = url.trim();
+    if (!/^(?:https?:\/\/|data:image\/|\/(?!\/))/i.test(value) || seen.has(value)) return;
+    seen.add(value);
+    result.push({ url: value, name: typeof name === 'string' ? name.trim() : '' });
+  };
+  const sku = skuId ? product.skus.find(item => item.id === skuId && !item.deleted_at) : undefined;
+  if (skuId && !sku) return [];
+  let source: unknown = sku ? sku.images : product.images;
+  if (typeof source === 'string') {
+    try { source = JSON.parse(source); } catch { /* Historical single-image URL. */ }
+  }
+  for (const item of Array.isArray(source) ? source : [source]) {
+    if (item && typeof item === 'object' && 'url' in item) add(item.url, 'image_name' in item ? item.image_name : '');
+    else add(item, '');
+  }
+  if (!skuId && product.main_image) {
+    const cover = product.main_image.trim();
+    const existing = result.find(item => item.url === cover);
+    if (existing) result.splice(result.indexOf(existing), 1);
+    const rest = result.splice(0);
+    if (existing) result.push(existing);
+    else add(cover, '商品主图');
+    result.push(...rest);
+  }
+  const applicable = links.filter(link => skuId ? link.skuIds.includes(skuId) : !link.skuIds.length);
+  for (const item of productImages(product.id, applicable, media)) add(item.media.url, item.name);
+  return result;
+}
 
 export const imageScenes = ['主图', '详情图', '平铺图', '细节图', '成份图', '其他图片'] as const;
 export type ImageScene = typeof imageScenes[number];
@@ -59,4 +94,15 @@ export function productMaterialGroups(product: { id: string; skus: { id: string 
       });
       return { ...group, items };
     }).filter(group => group.items.length > 0);
+}
+
+/** Remove an image/video from one gallery group, preserving shared files and other scopes. */
+export function removeProductMaterial(links: Association[], productId: string, mediaId: string, skuId?: string) {
+  return links.flatMap(link => {
+    if (link.productId !== productId || link.mediaId !== mediaId || link.status === '已归档') return [link];
+    if (!skuId) return link.skuIds.length ? [link] : [];
+    if (!link.skuIds.includes(skuId)) return [link];
+    const skuIds = link.skuIds.filter(id => id !== skuId);
+    return skuIds.length ? [{ ...link, skuIds }] : [];
+  });
 }

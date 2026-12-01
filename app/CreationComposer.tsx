@@ -14,6 +14,7 @@ import { useCommerceDemo } from "./CommerceDemoContext";
 import { DemoModal, MediaThumb } from "./CommercePanels";
 import { AssetReferencePicker, type ReferencePickerTab } from "./AssetReferencePicker";
 import { isMaterialAvailable } from "./material-library-data";
+import { videoProductCards, type VideoProductCard } from "./product-video-context";
 import { StudioButton, StudioInput, StudioTextarea } from "./StudioControls";
 import { uid, type Media } from "./commerce-demo-data";
 import s from "./creation-composer.module.css";
@@ -54,7 +55,19 @@ export function CreationComposer({composerRef, ...p}: Props) {
   const creditUnit=p.mode==="video"?"秒":"张";
   const [preview, setPreview] = useState<Media | null>(null);
   const [pendingFiles, setPendingFiles] = useState<{id:string;name:string;error?:string}[]>([]);
-  const references = d.media.filter(m => d.referenceMedia.includes(m.id)&&isMaterialAvailable(m,d.materialLibrary));
+  const available = d.media.filter(item => isMaterialAvailable(item,d.materialLibrary) && !d.materialLibrary.metadata[item.id]?.purgedAt);
+  const videoCards = p.mode === "video" ? videoProductCards(d.products,d.referenceProducts,d.referenceSkus,d.links,available) : [];
+  const embeddedImages = new Set(videoCards.flatMap(card => d.productReferenceImages[card.key] || []));
+  const references = available.filter(item => d.referenceMedia.includes(item.id) && !embeddedImages.has(item.id));
+  const removeVideoCard = (card: VideoProductCard) => {
+    const remaining = videoCards.filter(item => item.key !== card.key);
+    if (card.skuId) d.setReferenceSkus(old => old.filter(id => id !== card.skuId));
+    if (!remaining.some(item => item.productId === card.productId)) d.setReferenceProducts(old => old.filter(id => id !== card.productId));
+    const owned = d.productReferenceImages[card.key] || [];
+    const retained = new Set(remaining.flatMap(item => d.productReferenceImages[item.key] || []));
+    d.setReferenceMedia(old => old.filter(id => !owned.includes(id) || retained.has(id)));
+    d.setProductReferenceImages(old => Object.fromEntries(Object.entries(old).filter(([key]) => key !== card.key)));
+  };
   const removeProduct = (id:string) => {
     const product = d.products.find(p=>p.id===id);
     d.setReferenceProducts(old=>old.filter(x=>x!==id));
@@ -76,6 +89,10 @@ export function CreationComposer({composerRef, ...p}: Props) {
     }
   };
   return <section ref={composerRef} className={s.composer} aria-label="创作输入框">
+    {videoCards.length > 0 && <div className={s.videoProductReferences} aria-label="已带入商品">{videoCards.map(card => <article className={s.videoProductCard} key={card.key}>
+      <span className={s.videoProductThumb}>{card.image ? <Image src={card.image} alt="" width={40} height={40} unoptimized/> : <Package size={20}/>}</span><strong title={card.label}>{card.label}</strong>
+      <StudioButton aria-label={`移除商品 ${card.label}`} onClick={() => removeVideoCard(card)}><X size={13}/></StudioButton>
+    </article>)}</div>}
     {(references.length>0||pendingFiles.length>0)&&<div className={s.attachments} aria-label="已引用附件">
       {references.map(m=><div className={s.attachment} key={m.id}><Hint content={m.name}><StudioButton className={s.thumbnail} aria-label={`预览附件 ${m.name}`} onClick={()=>setPreview(m)}>{m.type==="document"?<FileText size={28}/>:<MediaThumb item={m}/>}</StudioButton></Hint><StudioButton className={s.removeAttachment} aria-label={`移除附件 ${m.name}`} onClick={()=>d.setReferenceMedia(old=>old.filter(x=>x!==m.id))}><X size={12}/></StudioButton></div>)}
       {pendingFiles.map(f=><div className={`${s.attachment} ${f.error?s.failed:""}`} key={f.id}><Hint content={f.error??`正在读取 ${f.name}`}><div className={s.pending}>{f.error?<FileText size={24}/>:<LoaderCircle className={s.spinner} size={24}/>}<span>{f.error??"读取中"}</span></div></Hint>{f.error&&<StudioButton className={s.removeAttachment} aria-label={`移除失败附件 ${f.name}`} onClick={()=>setPendingFiles(old=>old.filter(x=>x.id!==f.id))}><X size={12}/></StudioButton>}</div>)}
@@ -83,7 +100,7 @@ export function CreationComposer({composerRef, ...p}: Props) {
     {d.libraryReferences.length>0&&<div className={s.libraryReferenceChips} aria-label="已引用资源">{d.libraryReferences.map(resource=><span key={resource.id}>{(resource.image||resource.images?.[0])?<Image src={resource.image||resource.images?.[0]||""} alt={resource.name} width={26} height={26} unoptimized/>:<span className={s.referenceThumb}>{resource.kind==="brand"?<Palette size={15}/>:<FileText size={15}/>}</span>}<strong title={resource.name}>{resource.kind==="brand"?"风格":resource.kind==="model"?"模特":"知识"}·{resource.name}</strong><StudioButton aria-label={`移除引用 ${resource.name}`} onClick={()=>d.setLibraryReferences(old=>old.filter(x=>x.id!==resource.id))}><X size={12}/></StudioButton></span>)}</div>}
     <div className={s.promptRow}><StudioButton className={s.uploadTile} aria-label="上传附件" onClick={()=>upload.current?.click()}><Plus size={18}/><span>上传附件</span></StudioButton><StudioTextarea aria-label="创作描述" className={s.prompt} value={p.prompt} placeholder={p.mode==="video"?"描述你想创作的视频…":"描述你想创作的画面…"} onChange={e=>{const value=e.target.value;if(/(^|\s)@$/.test(value)){p.onPrompt(value.slice(0,-1));openMentions();}else p.onPrompt(value);}} onKeyDown={e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(p.prompt.trim()&&!pendingFiles.some(f=>!f.error))p.onSend();}}}/></div>
     {!!p.promptFields?.length&&p.onPromptFieldChange&&<StructuredPrompt fields={p.promptFields} onChange={p.onPromptFieldChange}/>}
-    {d.referenceProducts.length>0&&<div className={s.productReferences}>{d.products.filter(x=>d.referenceProducts.includes(x.id)).map(product=><span className={s.productChip} key={product.id}><Package size={13}/><span>{product.name}{product.skus.filter(sku=>d.referenceSkus.includes(sku.id)).map(sku=>` · ${sku.color} ${sku.spec}`).join("")}</span><StudioButton aria-label={`移除引用商品 ${product.name}`} onClick={()=>removeProduct(product.id)}><X size={12}/></StudioButton></span>)}</div>}
+    {p.mode!=="video"&&d.referenceProducts.length>0&&<div className={s.productReferences}>{d.products.filter(x=>d.referenceProducts.includes(x.id)).map(product=><span className={s.productChip} key={product.id}><Package size={13}/><span>{product.name}{product.skus.filter(sku=>d.referenceSkus.includes(sku.id)).map(sku=>` · ${sku.color} ${sku.spec}`).join("")}</span><StudioButton aria-label={`移除引用商品 ${product.name}`} onClick={()=>removeProduct(product.id)}><X size={12}/></StudioButton></span>)}</div>}
 
     <div className={s.controls}>
       <Popover open={mentionOpen} onOpenChange={setMentionOpen}><PopoverTrigger asChild><StudioButton ref={referenceTrigger} className={s.assetReferenceTrigger} aria-label="资产库" onClick={()=>setReferenceTab("materials")}><LibraryBig size={17}/><span>资产库</span><ChevronDown size={12}/></StudioButton></PopoverTrigger><PopoverContent ref={referencePanel} isNonModal shouldCloseOnInteractOutside={element=>!element.closest("[data-asset-picker-overlay]")} side="top" align="start" sideOffset={10} aria-label="资产库" className={s.referenceDropdown}>{mentionOpen&&<AssetReferencePicker key={referenceTab} initialTab={referenceTab}/>}</PopoverContent></Popover>

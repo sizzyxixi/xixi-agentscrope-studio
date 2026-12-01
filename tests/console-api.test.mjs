@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('../lib/console-api.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
-const { consoleApi } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
+const { consoleApi, backgroundErrorMessage } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 
 function stalled(signal) {
   return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
@@ -57,4 +57,17 @@ test('writes preserve their payload and are not timed out or replayed', async t 
   finish(Response.json({ ok: true }));
   await pending;
   assert.equal(calls, 1);
+});
+
+test('automatic reads stay quiet for service availability failures but retain permission and business errors',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({detail:'服务未连接。'},{status:503}));
+ await assert.rejects(consoleApi('account','agents'),error=>{
+  assert.equal(error.status,503);assert.equal(backgroundErrorMessage(error),'');assert.match(error.message,/服务未连接/);return true;
+ });
+ for(const status of [401,403,422,500]){
+  globalThis.fetch.mock.mockImplementation(async()=>Response.json({detail:'操作失败。'},{status}));
+  await assert.rejects(consoleApi('account','agents'),error=>{assert.equal(backgroundErrorMessage(error),'操作失败。');return true;});
+ }
+ assert.equal(backgroundErrorMessage(new TypeError('Failed to fetch')),'');
+ assert.equal(backgroundErrorMessage(new TypeError('Cannot read properties of undefined')),'Cannot read properties of undefined');
 });

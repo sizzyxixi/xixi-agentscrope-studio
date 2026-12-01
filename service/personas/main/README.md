@@ -6,10 +6,10 @@
 
 | 文件 | 唯一职责 | 当前加载方式 |
 | --- | --- | --- |
-| [agents.md](./agents.md) | 通用助手身份、服务职责、专业协作与必要执行边界 | Main 的基础系统规则，全文读取 |
-| [user.md](./user.md) | 持续识别资料、业务范围、合并更正、按真实工具保存与忘记 | Main 的基础系统规则，老用户也持续使用 |
-| [guidance.md](./guidance.md) | 基于经营阶段、资料缺口和能力状态选择业务下一步 | 紧凑规则常驻 Main；只对相关经营任务生效 |
-| [bootstrap.md](./bootstrap.md) | 首次引导、表单／会话承接、跳过与结束 | 程序判定首次普通对话后按轮注入，不进入常驻基础正文 |
+| [agents.md](agents.md) | 通用助手身份、服务职责、专业协作与必要执行边界 | Main 的基础系统规则，全文读取 |
+| [user.md](user.md) | 持续识别资料、业务范围、合并更正、按真实工具保存与忘记 | Main 的基础系统规则，老用户也持续使用 |
+| [guidance.md](guidance.md) | 基于经营阶段、资料缺口和能力状态选择业务下一步 | 紧凑规则常驻 Main；只对相关经营任务生效 |
+| [bootstrap.md](bootstrap.md) | 首次引导、表单／会话承接、跳过与结束 | 程序判定首次普通对话后按轮注入，不进入常驻基础正文 |
 
 真实用户资料不写入这些共享文件。每用户 USER.md 如需提供，应由账号主数据生成，作为参考数据使用；本次没有新建任何用户的真实 USER.md，也没有迁移画像数据库。
 
@@ -20,8 +20,8 @@
 | docs/MoonClaw智能体首轮提示词结构方案.md | 规则唯一维护、精简角色、稳定与动态分开、按需读取 | 四文件分工；不复制整套框架与工具说明 |
 | docs/MoonClaw智能体提示词详细设计.md | 通用角色与行业策略分开、动态资料不赋权、实际协议优先 | agents.md／user.md；不注入设计说明与模板占位符 |
 | docs/prompts/main 的角色与引导稿 | 任务优先、简短询问、市场目录可信、专业但不机械 | agents.md／bootstrap.md；文档目录改为实际正文索引 |
-| docs/requirements/moonclaw-workbench.md | 独立收集面板、阶段字段、匹配首页、独立会话、商品与刊登来源 | bootstrap.md／guidance.md；UI 切换仍由程序完成 |
-| docs/requirements/moonclaw-profile-lifecycle.md | 跳过不是经营阶段、多平台不同阶段、连接事实与阶段分离 | user.md 持续规则、变化反馈 |
+| ../PRD/requirements/moonclaw-workbench.md | 独立收集面板、阶段字段、匹配首页、独立会话、商品与刊登来源 | bootstrap.md／guidance.md；UI 切换仍由程序完成 |
+| ../PRD/requirements/moonclaw-profile-lifecycle.md | 跳过不是经营阶段、多平台不同阶段、连接事实与阶段分离 | user.md 持续规则、变化反馈 |
 | docs/suggest-prompts.md | 默认不额外引导；仅在整体目标未闭环时给有用下一步 | 复用平台统一建议策略，不复制 XML 协议 |
 | docs/技能市场与会话调用.md | 目录、技能正文和执行能力分开；读取不产生权限 | agents.md 能力边界；具体读取契约留在运行时 |
 | docs/knowledge/MoonClaw企业背景.md | 企业资料是按需查询知识，不是固定角色正文 | 从角色移除长篇企业介绍与身份问答模板，保留官方资料来源 |

@@ -52,11 +52,13 @@ const catalog: { product: Product; image: string; checked?: boolean; output?: bo
   } },
 ];
 
-export const productSeed: Product[] = catalog.map(({ product, checked }, index) => fillProductDetailMock({
-  ...product, mock: true, externalId: `ERP-${String(5170 + index).padStart(6, "0")}`,
-  updatedAt: `2026-10-${String(30 - index).padStart(2, "0")}T08:30:00Z`,
-  ...(checked ? { confirmedSnapshot: productSignature(product) } : {}),
-}));
+export const productSeed: Product[] = catalog.map(({ product, checked }, index) => {
+  const example = fillProductDetailMock({
+    ...product, mock: true, externalId: `ERP-${String(5170 + index).padStart(6, "0")}`,
+    updatedAt: `2026-10-${String(30 - index).padStart(2, "0")}T08:30:00Z`,
+  });
+  return checked ? { ...example, confirmedSnapshot: productSignature(example) } : example;
+});
 
 export const mediaSeed: Media[] = catalog.flatMap(({ product, image, output }, index) => [
   { id: `mock-ref-${product.id}`, name: `${product.name} · 商品参考`, url: image, type: "image" as const, source: "商品资料", createdAt: productSeed[index].updatedAt!, space: "enterprise" as const },

@@ -1,5 +1,27 @@
 # 阿里云 ECS 数据库与应用部署
 
+## 最近一次生产发布（2026-11-27）
+
+- 入口：<https://xixistudio.shop/store-demo>；新用户指引位于店铺经营右上角，旧引导链接跳转到店铺经营。
+- Web 版本：`20261127-guide-78d05ad010a2`，源码提交：`78d05ad010a2a5dc1d2b2395f40cc5e9255feb74`。
+- 新用户弹窗展示 1,000 积分权益，按钮为“开始使用”。选择未开店后进入 MoonClaw 助手对话，带入开店咨询；已开店显示经营功能指引。
+- 默认亮色；创作界面的暗色适配随本次发布。会话初始化移到挂载后，旧引导入口在请求阶段重定向。生产包冷启动及线上浏览器检查未发现 hydration 或其他控制台错误。
+- 类型检查、生产构建、lint（0 错误，28 项已有警告）、前端 386 项与后端 333 项测试通过。关键页面与 23 个静态资源公网检查通过，生产登录、权限隔离、会话及加密文件上传下载验收通过。
+- 本地产物使用与上一版完全一致的依赖锁文件，复用已验证的 Linux 运行依赖；仅替换 Web，后端、代理和数据库容器身份保持不变。
+- 发布目录：`/opt/moonclaw/releases/20261127-guide-78d05ad010a2`；回滚镜像：`agentscope-ecs-web:20261126-onboarding-bfde755674ca`。
+- 数据库备份：`/opt/moonclaw/database/backups/agentscope-20261127T074555Z.dump`；回滚配置与发布结果分别保存在本次发布目录的 `previous-compose.yml`、`release.json`。
+
+## 生产发布记录（2026-11-26）
+
+- 入口：<https://xixistudio.shop/>；新用户指引：<https://xixistudio.shop/new-user-guide>。
+- Web 版本：`20261126-onboarding-bfde755674ca`，源码提交：`bfde755674ca408a46ad58c1d903026538298c57`。
+- 发布目录：`/opt/moonclaw/releases/20261126-onboarding-bfde755674ca`；原 Web 镜像：`agentscope-ecs-web:20261120-upload-da1dd4c932ed`。
+- 本地生产构建、类型检查及 lint 通过（0 错误，28 项已有警告），前端 384 项、后端 333 项测试通过。
+- 为避免在线上执行高负载编译，本次采用本地产物与原镜像的 Linux 运行依赖；已核对两版 `package-lock.json` 完全一致。`release-web.py --prebuilt` 核验镜像提交标记后进行预览、备份与切换。
+- 数据库备份：`/opt/moonclaw/database/backups/agentscope-20261126T013549Z.dump`。仅替换 Web，后端、数据库与代理容器身份保持不变。
+- 候选镜像检查、生产 API 验收、公网关键页面及 25 个静态资源检查通过；浏览器已验证新用户指引、推荐范围、连接店铺说明及横向滚动配置，检查页面无控制台错误。
+- 回滚配置保存在本次发布目录的 `previous-compose.yml`，发布结果保存在同目录的 `release.json`。
+
 ## 正式域名与 HTTPS（2026-11-18）
 
 - 主入口：<https://xixistudio.shop/>；商品库：<https://xixistudio.shop/products-demo>。

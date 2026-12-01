@@ -26,7 +26,7 @@ export async function fileRequest(
     const body = (await response.json().catch(() => ({}))) as {
       detail?: string;
     };
-    throw new Error(body.detail || "文件暂无法查看。");
+    throw Object.assign(new Error(body.detail || "文件暂无法查看。"), { status: response.status });
   }
   return response;
 }

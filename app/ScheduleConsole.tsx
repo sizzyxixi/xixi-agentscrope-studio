@@ -1,4 +1,5 @@
 "use client";
+import { backgroundErrorMessage } from "../lib/console-api";
 import { randomId } from '../lib/browser-id';
 import { StudioButton, StudioInput, StudioTextarea, StudioOverlay } from "./StudioControls";
 import { Tabs as HeroTabs } from "@heroui/react";
@@ -141,7 +142,7 @@ export default function ScheduleConsole({ token, onLogin, onOpenSession, onModel
   const resourceAgentId = draft?.config.agent_id;
   useEffect(() => {
     let active = true;
-    if (resourceAgentId && token) void consoleApi<ResourceOptions>(token, `chat-resource-options?agent_id=${encodeURIComponent(resourceAgentId)}`).then(result => { if (active) setResourceOptions(withMockShops(result)); }).catch(e => { if (active) setError((e as Error).message); });
+    if (resourceAgentId && token) void consoleApi<ResourceOptions>(token, `chat-resource-options?agent_id=${encodeURIComponent(resourceAgentId)}`).then(result => { if (active) setResourceOptions(withMockShops(result)); }).catch(e => { if (active) setError(backgroundErrorMessage(e)); });
     return () => { active = false; };
   }, [resourceAgentId, token, setError]);
   const [plus, setPlus] = useState(false);
@@ -175,7 +176,7 @@ export default function ScheduleConsole({ token, onLogin, onOpenSession, onModel
       if (!active || pending) return;
       pending = true;
       try { await refresh(); }
-      catch (e) { if (active) setLoadError((e as Error).message); }
+      catch (e) { if (active) setLoadError(backgroundErrorMessage(e)); }
       finally { pending = false; if (active) setLoading(false); }
     };
     void load();

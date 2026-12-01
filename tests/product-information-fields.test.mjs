@@ -10,7 +10,7 @@ const fields = product => productInformationSections(product).flatMap(section =>
 const value = (product, key) => fields(product).find(field => field.key === key).value;
 
 test('detail view omits technical fields in every section, including collapsed content', () => {
-  const hidden = 'id products_id status ai_choose customer_id customer_uid brand_id category_id attributes extend main_image images video operate_platform deleted_at'.split(' ');
+  const hidden = 'id products_id status ai_choose customer_id customer_uid brand_id category_id attributes variables extend main_image images video operate_platform deleted_at'.split(' ');
   const populated = { ...product, source_url: 'https://detail.1688.com/offer/840020550702.html', ...Object.fromEntries(hidden.map(key => [key, 'technical-value'])) };
   const actual = fields(populated).map(field => field.key);
   assert.ok(hidden.every(key => !actual.includes(key)));
@@ -46,11 +46,10 @@ test('legacy claim state stays hidden and technical values remain untouched', ()
   assert.equal(known.claim_status, 1);
 });
 
-test('hidden JSON and images remain unchanged while sales specifications stay readable', () => {
+test('hidden JSON, sales specifications and images remain unchanged', () => {
   const row = { ...product, attributes: [{ 原属性: '中英原样', Color: 'White' }], variables: { custom: ['不规定结构'] }, extend: { alibaba: { quote_type: 'range', price_ranges: [{ price: '3.50', begin: 20 }] } }, images: '[{"image_name":"包装图片","url":"https://example.com/image.png"}]' };
   const before = JSON.stringify(row);
-  assert.deepEqual(JSON.parse(value(row, 'variables')), row.variables);
-  for (const key of ['attributes', 'extend', 'images']) assert.equal(fields(row).some(field => field.key === key), false);
+  for (const key of ['attributes', 'variables', 'extend', 'images']) assert.equal(fields(row).some(field => field.key === key), false);
   assert.equal(JSON.stringify(row), before);
   assert.equal(productRawValue(null), ''); assert.equal(productRawValue(0), '0');
 });
@@ -74,20 +73,21 @@ test('the displayed product ID uses products_id only, preserving zero and large 
   assert.equal(fields({ ...product, products_id: '9007199254740993123' }).some(field => field.key === 'products_id'), false);
 });
 
-test('supply source and readable sales options stay in basic information, with a single collapsed source section', () => {
-  const row = { ...product, supply_source: 'alibaba', variables: { 颜色: ['白色', '黑色'], 尺码: ['S', 'M', 'L'] } };
+test('category and supply source stay in basic information while sales specifications remain hidden', () => {
+  const row = { ...product, supply_source: 'alibaba', category_name: '服装 / 上衣', variables: { 颜色: ['白色', '黑色'], 尺码: ['S', 'M', 'L'] } };
   const sections = productInformationSections(row);
   assert.equal(sections.length, 2);
-  assert.deepEqual(sections[0].fields.find(field => field.key === 'variables').specifications, [{ name: '颜色', options: ['白色', '黑色'] }, { name: '尺码', options: ['S', 'M', 'L'] }]);
+  assert.equal(fields(row).some(field => field.key === 'variables'), false);
+  assert.equal(sections[0].fields.find(field => field.key === 'category_name').value, '服装 / 上衣');
   assert.equal(sections[0].fields.find(field => field.key === 'supply_source').value, '阿里1688');
   assert.equal(sections[1].title, '更多资料'); assert.equal(sections[1].collapsed, true);
   for (const key of ['source_type', 'detail_synced_at', 'last_gathered_at', 'created_at', 'updated_at']) assert.ok(sections[1].fields.some(field => field.key === key));
-  assert.ok(!sections[1].fields.some(field => ['variables', 'supply_source'].includes(field.key)));
+  assert.ok(!sections[1].fields.some(field => ['variables', 'category_name', 'supply_source'].includes(field.key)));
 });
 
 test('basic information follows the requested order and all other visible fields move to more details', () => {
   const sections = productInformationSections({ ...product, ingredient: '棉', efficacy: '柔软', claim_status: 1 });
-  assert.deepEqual(sections[0].fields.map(field => field.key), ['cn_title', 'title', 'cn_description', 'description', 'spu_code', 'brand_name', 'supply_source', 'variables', 'target_user', 'keyword', 'remarks']);
-  for (const key of ['category_name', 'ingredient', 'efficacy', 'source_type', 'created_at']) assert.ok(sections[1].fields.some(field => field.key === key));
+  assert.deepEqual(sections[0].fields.map(field => field.key), ['cn_title', 'title', 'cn_description', 'description', 'spu_code', 'brand_name', 'category_name', 'supply_source', 'target_user', 'keyword', 'remarks']);
+  for (const key of ['ingredient', 'efficacy', 'source_type', 'created_at']) assert.ok(sections[1].fields.some(field => field.key === key));
   assert.equal(sections[1].title, '更多资料'); assert.equal(sections[1].collapsed, true);
 });

@@ -28,7 +28,7 @@ import { ConfirmationDialog } from "@/components/ConfirmationDialog";
 import { isTrashExpired, trashRemaining } from "./material-trash";
 
 type View = "history"|"uploads"|"brands"|"models"|"trash";
-type Props = {onCreate:(prompt?:string)=>void;onOpenProduct:(id:string,mediaId?:string)=>void;onOpenSource?:(id:string)=>void};
+type Props = {onCreate:(prompt?:string)=>void;onOpenProduct:(id:string,mediaId?:string,skuId?:string)=>void;onOpenSource?:(id:string)=>void};
 const viewNames:Record<View,string>={history:"创作历史",uploads:"素材",brands:"风格",models:"模特",trash:"回收站"};
 function TrashRemaining({deletedAt,now}:{deletedAt:string;now:number}) {
   const remaining=trashRemaining(deletedAt,now);

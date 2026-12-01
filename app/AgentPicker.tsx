@@ -1,4 +1,5 @@
 "use client";
+import { backgroundErrorMessage } from "../lib/console-api";
 import { StudioButton } from "./StudioControls";
 
 import { useFeedbackState } from "@/components/OperationFeedback";
@@ -8,25 +9,26 @@ import { usePreferences } from "@/components/PreferencesProvider";
 import { ModelSelectorRoot, ModelSelectorTrigger, ModelSelectorValue, ModelSelectorContent, ModelSelectorSearch, ModelSelectorList, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorItem } from "@/components/assistant-ui/elements/model-selector";
 import { AgentEditor, defaultAgent, type AgentProfile } from "./AgentEditor";
 import { consoleApi } from "./StudioConsole";
+import {guideAgentCatalog} from "./GuideHomeRecommendations";
 import { AgentAvatar } from "./AgentAvatar";
 
 export function AgentPicker({ token, id, name, avatar, disabled, hasHistory, onSelect, onManage }: { token: string; id: string; name?: string; avatar?: string; disabled: boolean; hasHistory: boolean; onSelect: (agent: AgentProfile) => void; onManage: () => void }) {
   const { t } = usePreferences();
-  const [agents, setAgents] = useState<AgentProfile[]>([defaultAgent]);
+  const [agents, setAgents] = useState<AgentProfile[]>(guideAgentCatalog.map(a=>a.id==="main"?defaultAgent:a));
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [, setError] = useFeedbackState("error");
   useEffect(() => {
     if (!token) return;
     let active = true;
-    void consoleApi<{ agents: AgentProfile[] }>(token, "agents").then(result => { if (active) setAgents(result.agents); }).catch(e => { if (active) setError((e as Error).message); });
+    void consoleApi<{ agents: AgentProfile[] }>(token, "agents").then(result => { if (active) setAgents(result.agents); }).catch(e => { if (active) setError(backgroundErrorMessage(e)); });
     return () => { active = false; };
   }, [token, setError]);
   const changeOpen = async (next: boolean) => {
     setOpen(next);
     if (next && token) {
       try { const result = await consoleApi<{ agents: AgentProfile[] }>(token, "agents"); setAgents(result.agents); setError(""); }
-      catch (e) { setError((e as Error).message); }
+      catch (e) { setError(backgroundErrorMessage(e)); }
     }
   };
   const missing = !agents.some(agent => agent.id === id && agent.enabled);

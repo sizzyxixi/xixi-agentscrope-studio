@@ -3,12 +3,16 @@ import { randomId } from '../../lib/browser-id';
 
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
-import { Check, ChevronRight, Send, FileText, Paperclip, Plus, Sparkles, Store, X } from "lucide-react";
+import { Check, Compass, ChevronRight, Send, FileText, Paperclip, Plus, Sparkles, Store, X } from "lucide-react";
 import type { AgentProfile } from "../AgentEditor";
 import { TargetShopPicker, type TargetShop } from "./TargetShopPicker";
 import marketPreview from "./market-preview.json";
+import {NewUserGuideDialog} from "./NewUserGuideDialog";
+import {GuideHomeRecommendations} from "../GuideHomeRecommendations";
+import {type StoreHomeState,storeHomeConnectedShops,guideListingAgentId,guidePromptParts} from "@/lib/guide-quick-start";
+import {restoreGuide,emptyGuideProfile} from "@/lib/new-user-guide";
 import s from "./store-demo.module.css";
-import { publicationAgentId, publicationPrompt, publicationProductName, publicationSkuCount, type ProductPublicationContext } from "../product-publication";
+import { publicationAgentId, publicationPrompt, publicationSkuCards, removePublicationSku, type ProductPublicationContext } from "../product-publication";
 
 type Agent = Pick<AgentProfile, "id" | "name" | "enabled" | "config">;
 type Attachment = { id: string; file: File };
@@ -51,13 +55,33 @@ function Artwork({ agent }: { agent: Agent }) {
   </span>;
 }
 
-export default function StoreEntry({ embedded = false, token = "", accountId = "guest", onSend, publicationContext }: { embedded?: boolean; token?: string; accountId?: string; onSend?:(task:StoreTask)=>Promise<void>; publicationContext?: ProductPublicationContext }) {
+export default function StoreEntry({ embedded = false, token = "", accountId = "guest", onSend, publicationContext, onConversation,onCreate }: { embedded?: boolean; token?: string; accountId?: string; onSend?:(task:StoreTask)=>Promise<void>; publicationContext?: ProductPublicationContext;onConversation?:(prompt:string)=>void;onCreate?:()=>void }) {
+  const [guideOpen,setGuideOpen]=useState(false);
+  const [homeState,setHomeState]=useState<StoreHomeState|null>(null);
+  const [homeRevision,setHomeRevision]=useState(0);
+  const [guideProfile,setGuideProfile]=useState(emptyGuideProfile);
+  useEffect(()=>{
+    const frame=requestAnimationFrame(()=>{
+      try{
+        const record=JSON.parse(localStorage.getItem(`agent-profile-onboarding-v1:${accountId}`)||'null');
+        setGuideProfile(restoreGuide(record,JSON.parse(localStorage.getItem(`moonclaw-workbench-demo-v1:${accountId}`)||'null')).profile);
+        const welcomeKey=`moonclaw-welcome-seen-v1:${accountId}`;
+        if(accountId!=='guest'&&!publicationContext&&!record?.completed&&!localStorage.getItem(welcomeKey)){
+          localStorage.setItem(welcomeKey,'1');
+          setGuideOpen(true);
+        }
+      }catch{setGuideProfile(emptyGuideProfile());}
+    });
+    return()=>cancelAnimationFrame(frame);
+  },[accountId,publicationContext]);
   const [agents, setAgents] = useState<Agent[]>(initialAgents);
   const [target, setTarget] = useState<{ agentId: string; accountId: string; shop: TargetShop | null } | null>(() => publicationContext ? {
     agentId: publicationAgentId(publicationContext.shop.platform), accountId,
     shop: { id: publicationContext.shop.id, name: publicationContext.shop.name, site: publicationContext.shop.site, type: '', authorized: true },
   } : null);
   const [selectedId, setSelectedId] = useState(publicationContext ? publicationAgentId(publicationContext.shop.platform) : "main");
+  const [promptSlots,setPromptSlots]=useState<string[]>([]);
+  const highlightsRef=useRef<HTMLDivElement>(null);
   const [text, setText] = useState(publicationContext ? publicationPrompt(publicationContext) : "");
   const [attachedPublication, setAttachedPublication] = useState(publicationContext);
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -75,6 +99,8 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
   const contextAgentId = publicationContext ? publicationAgentId(publicationContext.shop.platform) : '';
   const publicationAgent = publicationContext && !agents.some(agent=>agent.id===contextAgentId) ? { id:contextAgentId,name:`${publicationContext.shop.platform} 店铺运营`,enabled:true,config:{description:`${publicationContext.shop.platform} 店铺运营智能体`} } : null;
   const visibleAgents = publicationAgent ? [...agents,publicationAgent] : agents;
+  const displayState=homeState??(guideProfile.stage==='还未开店'?'unopened':'opened');
+  const recommendedAgents=displayState==='connected'?visibleAgents.filter(agent=>agent.enabled&&storeHomeConnectedShops.some(shop=>guideListingAgentId(shop.platform)===agent.id)):[];
   const current = visibleAgents.find(agent => agent.id === selectedId) ?? visibleAgents[0];
 
   useEffect(() => {
@@ -189,7 +215,7 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
     try {
       if(!onSend)throw new Error("请从店铺经营工作台发起对话。");
       await onSend({agent:current,text:text.trim(),files:files.map(item=>item.file),publication:attachedPublication,targetShop:target?.agentId===current.id&&target.accountId===accountId?target.shop:null});
-      setText("");setFiles([]);setAttachedPublication(undefined);
+      setText("");setPromptSlots([]);setFiles([]);setAttachedPublication(undefined);
     } catch(error) {setError(error instanceof Error?error.message:"发送失败，请重试。");}
     finally {sendingRef.current=false;setSending(false);}
   }
@@ -212,6 +238,13 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
   }
 
   return <div className={`${s.page}${embedded ? ` ${s.embedded}` : ""}`}>
+    {!attachedPublication&&<div className={s.homeActions}><button type="button" className={s.guideTrigger} onClick={()=>setGuideOpen(true)}><Compass size={15}/>新用户指引</button><div className={s.homeStates} role="group" aria-label="首页展示状态"><span>首页状态</span>{([{id:'unopened',label:'未开店'},{id:'opened',label:'已开店'},{id:'connected',label:'已连接店铺'}] as const).map(state=><button type="button" key={state.id} aria-pressed={displayState===state.id} disabled={sending} onClick={()=>{setHomeState(state.id);setHomeRevision(value=>value+1);setSelectedId('main');setTarget(null);setText('');setPromptSlots([]);setError('');}}>{state.label}</button>)}</div></div>}
+    {guideOpen&&<NewUserGuideDialog onConfirm={opened=>{
+      const next={...emptyGuideProfile(),stage:opened?'已开店，期待出单':'还未开店'};
+      try{localStorage.setItem(`agent-profile-onboarding-v1:${accountId}`,JSON.stringify({completed:true,profile:next}));}catch{setError('经营阶段未能保存，刷新后需重新选择。');}
+      setGuideProfile(next);setHomeState(opened?'opened':'unopened');setHomeRevision(value=>value+1);setSelectedId('main');setTarget(null);setText('');setPromptSlots([]);setGuideOpen(false);
+      if(!opened)onConversation?.('帮我分析适合新手的跨境市场，优先考虑入驻门槛低、市场空间大、竞争相对缓和的平台，推荐几个适合的平台和目标市场。');
+    }}/>}
     <main className={s.main}>
       <section className={s.workspace} aria-label="创建店铺经营任务">
         <div className={s.agentStage}>
@@ -228,13 +261,14 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
 
         <form className={`${s.composer} ${dragging ? s.dragging : ""}`} onSubmit={event => { event.preventDefault(); submit(); }} onDragEnter={event => { event.preventDefault(); dragDepth.current++; setDragging(true); }} onDragOver={event => event.preventDefault()} onDragLeave={() => { if (--dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } }} onDrop={onDrop} aria-busy={sending}>
           <label className={s.srOnly} htmlFor="store-task">描述你的店铺经营任务</label>
-          <textarea id="store-task" ref={inputRef} value={text} onChange={event => { setText(event.target.value); }} onPaste={onPaste} disabled={sending} rows={3} placeholder={attachedPublication?"补充商品刊登要求…":"比如：帮我看看最近销量为什么下降，接下来该怎么调整…"} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); } }} />
+          <div className={s.promptEditor}>{promptSlots.length>0&&<div ref={highlightsRef} className={s.promptHighlights} aria-hidden="true">{guidePromptParts(text,promptSlots).map((part,index)=>part.slot?<mark key={index}>{part.text}</mark>:part.text)}{'\n'}</div>}
+          <textarea id="store-task" ref={inputRef} className={promptSlots.length&&text?s.highlightedInput:undefined} onScroll={event=>{if(highlightsRef.current){highlightsRef.current.scrollTop=event.currentTarget.scrollTop;highlightsRef.current.scrollLeft=event.currentTarget.scrollLeft;}}} value={text} onChange={event => { setText(event.target.value); }} onPaste={onPaste} disabled={sending} rows={3} placeholder={attachedPublication?"补充商品刊登要求…":"比如：帮我看看最近销量为什么下降，接下来该怎么调整…"} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); } }} />
+          </div>
           {attachedPublication && <section className={s.publicationProducts} aria-label="已带入商品">
-            <div className={s.publicationSummary}>{attachedPublication.products.length} 个商品 · {publicationSkuCount(attachedPublication)} 个 SKU</div>
-            <div className={s.attachments}>{attachedPublication.products.map(product => <div key={product.id} className={`${s.file} ${s.productAttachment}`}>
-              <span className={s.productThumb}>{product.image ? <Image src={product.image} alt={publicationProductName(product)} width={42} height={42} unoptimized/> : <Store size={22}/>}</span>
-              <span><strong title={publicationProductName(product)}>{publicationProductName(product)}</strong><small title={product.skus.map(sku => sku.sku_code).join('、')}>{product.skus.length} 个 SKU · {product.skus.map(sku => sku.sku_code).join('、')}</small></span>
-              <button type="button" aria-label={`移除带入商品 ${publicationProductName(product)}`} disabled={sending} onClick={() => setAttachedPublication(old => { if (!old) return old; const products = old.products.filter(item => item.id !== product.id); return products.length ? { ...old, products } : undefined; })}><X size={13}/></button>
+            <div className={s.attachments}>{publicationSkuCards(attachedPublication).map(card => <div key={JSON.stringify([card.productId, card.skuId])} className={`${s.file} ${s.productAttachment}`}>
+              <span className={s.productThumb}>{card.image ? <Image src={card.image} alt={card.code} width={42} height={42} unoptimized/> : <Store size={22}/>}</span>
+              <span><strong title={card.code}>{card.code}</strong></span>
+              <button type="button" aria-label={`移除带入 SKU ${card.code}`} disabled={sending} onClick={() => setAttachedPublication(old => old ? removePublicationSku(old, card.productId, card.skuId) : old)}><X size={13}/></button>
             </div>)}</div>
           </section>}
           {files.length > 0 && <div className={s.attachments}>{files.map(item => <div key={item.id} className={s.file}><span className={s.fileIcon}><FileText size={19} /></span><span><strong title={item.file.name}>{item.file.name}</strong><small>{item.file.size < 1024 * 1024 ? `${Math.max(1, Math.round(item.file.size / 1024))} KB` : `${(item.file.size / 1024 / 1024).toFixed(1)} MB`} · 已添加</small></span><button type="button" aria-label={`移除附件 ${item.file.name}`} disabled={sending} onClick={() => setFiles(previous => previous.filter(file => file.id !== item.id))}><X size={13} /></button></div>)}</div>}
@@ -245,7 +279,9 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
           {dragging && <div className={s.dropOverlay}><Paperclip size={25} /><strong>松开，添加经营资料</strong></div>}
         </form>
         <div aria-live="polite">{error && <p role="alert" className={s.error}>{error}</p>}</div>
-        <section className={s.promptGuide} aria-labelledby="store-prompt-heading">
+        {!attachedPublication&&current&&<GuideHomeRecommendations key={homeRevision} previewState={displayState} onConnected={()=>{setHomeState("connected");}} accountId={accountId} token={token} profile={guideProfile} agentId={current.id} onPrompt={(prompt,slots)=>{setText(prompt);setPromptSlots(slots??[]);setTarget(null);inputRef.current?.focus();}} onCreate={()=>onCreate?.()} onConversation={onConversation}/>}
+        {!attachedPublication&&current?.id==='main'&&recommendedAgents.length>0&&<section className={s.recommendedAgents} aria-label="已连接店铺智能体推荐"><header><h2>店铺运营专家推荐</h2></header><div>{recommendedAgents.map(agent=><button type="button" key={agent.id} onClick={()=>choose(agent)}><Artwork agent={agent}/><span><strong>{agent.name}</strong><small>{agent.config.description}</small></span><ChevronRight size={17}/></button>)}</div></section>}
+        {current?.id!=='main'&&<section className={s.promptGuide} aria-labelledby="store-prompt-heading">
           <h2 id="store-prompt-heading" className={s.srOnly}>尝试以下提示词</h2>
           <div className={s.promptTabs} role="tablist" aria-label="提示词分类">
             {promptGroups.map((group, index) => <button key={group.id} id={`store-prompt-tab-${group.id}`} type="button" role="tab" aria-selected={promptGroup === group.id} aria-controls={`store-prompt-panel-${group.id}`} tabIndex={promptGroup === group.id ? 0 : -1} onClick={() => setPromptGroup(group.id)} onKeyDown={event => {
@@ -256,11 +292,11 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
             }}>{group.name}</button>)}
           </div>
           {promptGroups.map(group => <div key={group.id} id={`store-prompt-panel-${group.id}`} role="tabpanel" aria-labelledby={`store-prompt-tab-${group.id}`} hidden={promptGroup !== group.id} className={s.promptList}>
-            {group.prompts.map(prompt => <button key={`${prompt.label}:${prompt.text}`} type="button" className={s.promptItem} disabled={sending} onClick={() => { setText(prompt.text); setError(""); inputRef.current?.focus(); }}>
+            {group.prompts.map(prompt => <button key={`${prompt.label}:${prompt.text}`} type="button" className={s.promptItem} disabled={sending} onClick={() => { setText(prompt.text);setPromptSlots([]); setError(""); inputRef.current?.focus(); }}>
               <Sparkles size={16} strokeWidth={1.5} aria-hidden="true" /><span><strong>【{prompt.label}】</strong>{prompt.text}</span>
             </button>)}
           </div>)}
-        </section>
+        </section>}
       </section>
     </main>
   </div>;
