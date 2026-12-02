@@ -1,0 +1,65 @@
+{
+  "version": "9899dd1884a97960",
+  "articles": [
+    {
+      "id": "52e9e934-f786-40c9-bf7c-7ef3debe4d88",
+      "title": "订阅成功通知",
+      "summary": "",
+      "body": "你知道吗～～你已经成为我们的超级VVVVVVIC了！感谢金主爸爸的投喂！！！！！",
+      "cover": "/notifications/4272638db66f567549a5.png",
+      "path": "",
+      "channels": [
+        "inbox"
+      ],
+      "audiences": [
+        "all"
+      ],
+      "policy": "ongoing",
+      "deadline": null,
+      "status": "published",
+      "published": 1796204158001,
+      "updated": 1796204158001,
+      "receipts": {}
+    },
+    {
+      "id": "fb09e9e0-555b-40ca-a7da-0f1477623172",
+      "title": "WEB3.0升级",
+      "summary": "",
+      "body": "更强大！！更聪明！！更省钱。只有你想不到，没有我做不到！<div>2027年1月1日，前100个用户升级新版本，将可获得10000积分作为对你的生意支持～～嗨起来吧！</div>",
+      "cover": "/notifications/59df14a658b2704cda51.png",
+      "path": "https://www.moonclaw.com",
+      "channels": [
+        "inbox"
+      ],
+      "audiences": [
+        "all"
+      ],
+      "policy": "ongoing",
+      "deadline": 1798709580000,
+      "status": "published",
+      "published": 1796204022115,
+      "updated": 1796204077391,
+      "receipts": {}
+    },
+    {
+      "id": "moonclaw-inbox-welcome",
+      "title": "欢迎使用 MoonClaw 站内信",
+      "summary": "产品消息和使用提醒将在这里通知你",
+      "body": "<p>欢迎使用 MoonClaw！产品更新、活动消息和使用提醒会在这里通知你。</p><p>点击通知查看详情，阅读后会自动标记为已读。</p>",
+      "cover": "",
+      "path": "",
+      "channels": [
+        "inbox"
+      ],
+      "audiences": [
+        "all"
+      ],
+      "policy": "ongoing",
+      "deadline": 1798791272982,
+      "status": "published",
+      "published": 1796199272982,
+      "updated": 1796199272982,
+      "receipts": {}
+    }
+  ]
+}

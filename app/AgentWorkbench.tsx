@@ -2,6 +2,7 @@
 import { backgroundErrorMessage } from "../lib/console-api";
 import { randomId } from '../lib/browser-id';
 import sidebarStyles from "./sidebar.module.css";
+import { NotificationInbox } from "./notifications/NotificationInbox";
 import authStyles from "./auth-entry.module.css";
 import { sessionGroups, useSessionPages } from "./use-session-pages";
 import { TaskSearchDialog } from "./TaskSearchDialog";
@@ -1579,6 +1580,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
         </section>
 
 
+        <div className={sidebarStyles.profileFooter}>
         <StudioButton
           className={view === "settings" ? "profile active" : "profile"}
           aria-label={currentUser ? currentUser.username : t("登录你的工作空间")}
@@ -1598,6 +1600,8 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
           <strong>{currentUser ? currentUser.username : t("登录你的工作空间")}</strong>
           <span className={t(`serviceBadge profileService ${serviceStatus === "服务在线" ? "online" : ""}`)}><i />{t(serviceStatus)}</span>
         </StudioButton>
+        <NotificationInbox key={currentUser?.id ?? "guest"} userId={currentUser?.id ?? "guest"} userName={currentUser?.username ?? "访客"} joinedAt={currentUser?.created_at ? Date.parse(currentUser.created_at) : undefined} />
+        </div>
       </aside>
 
       <section className="workspace figmaWorkspace">
