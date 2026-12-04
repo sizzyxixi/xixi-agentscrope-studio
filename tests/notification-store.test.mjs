@@ -27,6 +27,19 @@ test('help-center-only content and drafts do not create notification receipts', 
  const state = { users: [user('old', 0)], articles: [article('help', 'ongoing', { channels: ['help'] }), article('draft', 'ongoing', { status: 'draft' }), article('all', 'ongoing', { audiences: ['all'] })] };
  reconcileNotifications(state); assert.deepEqual(latestNotifications(state, 'old').map(x => x.id), ['all']);
 });
+test('free-only messages exclude paid and admin users, retain existing receipts and respect the cutoff', () => {
+ const previous = { delivered: 1000, read: true };
+ const message = article('free-only', 'ongoing', { receipts: { paid: previous } });
+ const state = { users: [user('free', 500), user('future-free', 2000), user('late-free', 4000), user('paid', 500, 'paid'), user('new-paid', 500, 'paid'), user('admin', 500, 'admin')], articles: [message] };
+ reconcileNotifications(state);
+ assert.deepEqual(Object.keys(message.receipts).sort(), ['free', 'future-free', 'paid']);
+ assert.equal(message.receipts.paid, previous);
+ assert.equal(message.receipts.paid.read, true);
+ message.audiences = ['all'];
+ reconcileNotifications(state);
+ assert.deepEqual(Object.keys(message.receipts).sort(), ['admin', 'free', 'future-free', 'new-paid', 'paid']);
+ assert.equal(message.receipts.paid, previous);
+});
 test('accepts site paths and http(s); rejects executable and protocol-relative URLs', () => {
  for (const value of ['/store-demo', '/store-demo?source=inbox#guide', 'https://example.com/news']) assert.ok(safeNotificationPath(value));
  for (const value of ['javascript:alert(1)', 'data:text/html,test', '//evil.example', '/\\evil.example', '/\nevil.example', 'invalid']) assert.equal(safeNotificationPath(value), '');
