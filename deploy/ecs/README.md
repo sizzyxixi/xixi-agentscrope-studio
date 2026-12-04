@@ -1,6 +1,15 @@
 # 阿里云 ECS 数据库与应用部署
 
-## 最近一次生产发布（2026-12-03）
+## 最近一次生产发布（2026-12-04）
+
+- 运营端：<https://xixistudio.shop/operations>；Web版本：`20261204-audience-c06b5961fe69`，源码提交：`c06b5961fe6962b0e0a7040b7d02fb8db86760ec`。
+- 站内信通知对象支持单选「全部用户」「非付费用户」；新建不默认选中，发布前必选，已有内容编辑时回显。选择参与自动保存和发布；受众变更不撤回已有消息或重置已读状态。
+- 沿用前端演示身份模拟受众，未接入真实支付订单判断；原3条站内信和2张配图保持不变。
+- 类型检查、生产构建、lint通过（0错误、30项已有警告），397项前端与333项后端测试通过。候选镜像、生产登录、权限隔离、会话及加密文件验收通过；生产运营脚本与本地产物一致，并校验编辑器的两个可用单选项、无初始选择及非付费选项回显。
+- 仅更新Web，后端、数据库、代理容器身份不变；备份：`/opt/moonclaw/database/backups/agentscope-20261204T091937Z.dump`。
+- 发布目录：`/opt/moonclaw/releases/20261204-audience-c06b5961fe69`；回滚镜像：`agentscope-ecs-web:20261203-ops-ec0ca3743cae`，回滚配置见本次目录 `previous-compose.yml`。
+
+## 运营列表字段发布（2026-12-03）
 
 - 运营端：<https://xixistudio.shop/operations>；用户端：<https://xixistudio.shop/store-demo>。
 - Web版本：`20261203-ops-ec0ca3743cae`，源码提交：`ec0ca3743cae1401bc3265a822967d5d9863cd86`。
