@@ -5,7 +5,7 @@ import { StudioButton } from "./StudioControls";
 import { Hint } from "@/components/hero-ui/tooltip";
 import type { CreativeTurnTrace } from "./creative-turn";
 import s from "./creative-turn.module.css";
-export function CreativeTurn({trace,children,onFeedback}:{trace:CreativeTurnTrace;children:ReactNode;onFeedback:(feedback:"like"|"dislike"|undefined)=>void}) {
+export function CreativeTurn({trace,children,onFeedback,actions}:{actions?:ReactNode;trace:CreativeTurnTrace;children:ReactNode;onFeedback:(feedback:"like"|"dislike"|undefined)=>void}) {
  const id=useId();const [reasoning,setReasoning]=useState(false),[expanded,setExpanded]=useState<string[]>([]);
  const date=new Date(trace.completedAt);const time=Number.isFinite(date.getTime())?new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(date):"";
  return <div className={s.turn}>
@@ -18,9 +18,9 @@ export function CreativeTurn({trace,children,onFeedback}:{trace:CreativeTurnTrac
    </div>;})}</div>
   </div>
   <div className={s.body}>{children}</div>
-  <footer className={s.footer} aria-label="本轮完成信息"><span><Check size={13}/>已完成</span>{time&&<span title={date.toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})}><Clock3 size={12}/>{time}</span>}<span>{trace.durationSeconds} 秒</span><span><Coins size={12}/>{trace.credits} 积分</span><div className={s.feedback}>
+  {actions ?? <footer className={s.footer} aria-label="本轮完成信息"><span><Check size={13}/>已完成</span>{time&&<span title={date.toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})}><Clock3 size={12}/>{time}</span>}<span>{trace.durationSeconds} 秒</span><span><Coins size={12}/>{trace.credits} 积分</span><div className={s.feedback}>
    <Hint content="有帮助"><StudioButton aria-label="赞这条回复" aria-pressed={trace.feedback==="like"} onClick={()=>onFeedback(trace.feedback==="like"?undefined:"like")}><ThumbsUp size={14}/></StudioButton></Hint>
    <Hint content="需要改进"><StudioButton aria-label="踩这条回复" aria-pressed={trace.feedback==="dislike"} onClick={()=>onFeedback(trace.feedback==="dislike"?undefined:"dislike")}><ThumbsDown size={14}/></StudioButton></Hint>
-  </div></footer>
+  </div></footer>}
  </div>;
 }

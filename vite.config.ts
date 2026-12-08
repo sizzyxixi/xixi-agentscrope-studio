@@ -53,6 +53,9 @@ export default defineConfig(async () => {
     server: {
       port: 3000,
       strictPort: true,
+      // Vite 8.0.13 can recursively reject console forwarding after HMR disconnects.
+      // Keep browser errors local while preserving HMR and its error overlay.
+      forwardConsole: false,
       ...(isCodexSeatbeltSandbox ? { watch: { useFsEvents: false, usePolling: true } } : {}),
     },
     plugins: [

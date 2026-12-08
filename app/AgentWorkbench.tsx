@@ -2,6 +2,10 @@
 import { backgroundErrorMessage } from "../lib/console-api";
 import { randomId } from '../lib/browser-id';
 import sidebarStyles from "./sidebar.module.css";
+import { ConversationFeedbackContext, ConversationFeedbackDialog } from "./ConversationFeedback";
+import type { FeedbackTarget } from "./conversation-feedback-store";
+import { Flag } from "lucide-react";
+import { NotificationInbox } from "./notifications/NotificationInbox";
 import authStyles from "./auth-entry.module.css";
 import { sessionGroups, useSessionPages } from "./use-session-pages";
 import { TaskSearchDialog } from "./TaskSearchDialog";
@@ -131,6 +135,11 @@ type Session = {
   listingTaskId?: string;
   productPublication?: boolean;
 };
+
+function feedbackTarget(session: Session, model?: string): FeedbackTarget {
+  return { sessionId:session.id, title:session.title, agent:session.agentName, model:session.creativeJob?.fields.model ?? model, events:session.events,
+    messages:session.creativeJob ? session.creativeJob.messages.map((message,index) => ({ id:`${session.id}:creative:${index}`, role:message.role, content:message.text, createdAt:message.trace?.completedAt ?? session.createdAt, parts:message.trace?.tools, activity:message.trace })) : session.messages };
+}
 
 type CurrentUser = ProfileUser;
 
@@ -1485,9 +1494,32 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
     { key: "schedule", label: "自动化", icon: AlarmClock },
   ];
 
+  const [feedbackRequest, setFeedbackRequest] = useState<{target:FeedbackTarget;messageId?:string;accountId:string;mode:"dislike"|"report"}|null>(null);
+  const reportFeedback = (target:FeedbackTarget,messageId?:string,mode:"dislike"|"report"="report") => setFeedbackRequest({target,messageId,mode,accountId:currentUser?.id??"guest"});
+  const reportSession = async (session:Session) => {
+    const epoch = accountEpochRef.current;
+    try {
+      const full = session.summaryOnly ? fromBackendSession((await consoleApi<{session:BackendSession}>(authToken, `sessions/${encodeURIComponent(session.id)}`)).session) : session;
+      if(epoch !== accountEpochRef.current) return;
+      reportFeedback(feedbackTarget(full, selectedModel?.modelName));
+    } catch { toast.error("会话记录加载失败，请重试后上报。"); }
+  };
+  const branchConversation = (messageId:string) => {
+    if(!currentSession) return;
+    const source=currentSession;
+    const messages=feedbackTarget(source).messages;
+    const index=messages.findIndex(message=>message.id===messageId);
+    if(index<0) return;
+    const fresh={...defaultSession(),title:`${source.title} · 分支`, agentId:source.agentId,agentName:source.agentName,agentAvatar:source.agentAvatar, messages:source.messages.slice(0,index+1),demo:true};
+    if(source.creativeJob) Object.assign(fresh,{creativeJob:{...source.creativeJob,id:fresh.id,title:fresh.title,messages:source.creativeJob.messages.slice(0,index+1)}});
+    setSessions(previous=>[fresh,...previous]); setCurrentSessionId(fresh.id);setInput("");setView("task");setMobileNav(false);
+    toast.success("已创建分支对话");
+  };
+
   const draftAgentControl = currentSession && !hasConversation && <AgentPicker key={`${currentSession.id}:${currentUser?.id}`} token={authToken} id={currentSession.agentId ?? "main"} name={(currentSession.agentId ?? "main") === "main" ? "MoonClaw 助手" : currentSession.agentName} avatar={currentSession.agentAvatar} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} hasHistory={currentSession.messages.some(message => message.role === "user")} onSelect={selectChatAgent} onManage={() => { setCapabilityTab("agent"); setView("plugins"); }} />;
 
   return (
+    <ConversationFeedbackContext.Provider value={{target:currentSession ? feedbackTarget(currentSession,selectedModel?.modelName) : null,accountId:currentUser?.id??"guest",report:reportFeedback,branch:branchConversation}}>
     <main className={`shell figmaShell creativeShell ${mobileNav ? "navOpen" : ""}`}>
       {mobileNav && <StudioButton className="navBackdrop" aria-label={t("关闭导航")} onClick={() => setMobileNav(false)} />}
       <aside id="workspace-sidebar" className={`sidebar figmaSidebar ${sidebarStyles.sidebar}`} data-collapsed={sidebarCollapsed} aria-label={t("XIXI Agent Studio 导航")}>
@@ -1566,6 +1598,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
             <DropdownMenu><DropdownMenuTrigger asChild><StudioButton type="button" className="sessionMenuTrigger" aria-label={`${t("管理会话")}：${session.title}`} disabled={sessionBusyId === session.id}><MoreHorizontal size={16} /></StudioButton></DropdownMenuTrigger><DropdownMenuContent data-ui-popup="menu" className="xixiDropdownPopup" align="start" side="right" sideOffset={8}>
               <DropdownMenuItem onSelect={() => void toggleSessionPin(session)} disabled={!!sessionBusyId}>{session.pinned ? <PinOff /> : <Pin />}{t(session.pinned ? "取消置顶" : "置顶会话")}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => prepareSessionAction(session, "rename")} disabled={session.status !== "ready" || !!sessionBusyId}><Pencil />{t("重命名会话")}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void reportSession(session)}><Flag />{t("问题反馈")}</DropdownMenuItem>
               <DropdownMenuItem className="sessionDeleteItem" onSelect={() => prepareSessionAction(session, "delete")} disabled={session.status !== "ready" || !!sessionBusyId}><Trash2 />{t("删除会话")}</DropdownMenuItem>
             </DropdownMenuContent></DropdownMenu>
           </div>)}
@@ -1579,6 +1612,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
         </section>
 
 
+        <div className={sidebarStyles.profileFooter}>
         <StudioButton
           className={view === "settings" ? "profile active" : "profile"}
           aria-label={currentUser ? currentUser.username : t("登录你的工作空间")}
@@ -1598,6 +1632,8 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
           <strong>{currentUser ? currentUser.username : t("登录你的工作空间")}</strong>
           <span className={t(`serviceBadge profileService ${serviceStatus === "服务在线" ? "online" : ""}`)}><i />{t(serviceStatus)}</span>
         </StudioButton>
+        <NotificationInbox key={currentUser?.id ?? "guest"} userId={currentUser?.id ?? "guest"} userName={currentUser?.username ?? "访客"} joinedAt={currentUser?.created_at ? Date.parse(currentUser.created_at) : undefined} />
+        </div>
       </aside>
 
       <section className="workspace figmaWorkspace">
@@ -1858,5 +1894,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
         </StudioOverlay>
       )}
     </main>
+    {feedbackRequest && feedbackRequest.accountId === (currentUser?.id??"guest") && <ConversationFeedbackDialog key={`${currentUser?.id}:${feedbackRequest.target.sessionId}:${feedbackRequest.messageId??"session"}:${feedbackRequest.mode}`} target={feedbackRequest.target} messageId={feedbackRequest.messageId} accountId={feedbackRequest.accountId} mode={feedbackRequest.mode} onClose={()=>setFeedbackRequest(null)}/>}
+    </ConversationFeedbackContext.Provider>
   );
 }

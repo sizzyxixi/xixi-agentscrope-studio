@@ -36,3 +36,8 @@
 @media(prefers-reduced-motion:reduce) { .sidebar.sidebar.sidebar { transition:none; } }
 @media(max-width:680px) { .toggle.toggle { display:none; } }
 @media(prefers-reduced-motion:reduce) { .restore img, .restore svg { transition:none; } }
+
+/* Keep notifications beside the existing account entry. */
+.profileFooter { display:flex; align-items:center; gap:4px; margin-top:auto; padding-top:8px; border-top:1px solid var(--line); flex-shrink:0; }
+.profileFooter :global(.profile) { margin:0!important; padding:10px 0!important; flex:1; min-width:0; border:0!important; }
+@media(min-width:681px) { .sidebar[data-collapsed="true"] .profileFooter { flex-direction:column; width:44px; gap:4px; border:0; } .sidebar[data-collapsed="true"] .profileFooter :global(.profile) { flex:0; } }

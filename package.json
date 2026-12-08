@@ -17,11 +17,12 @@
     "typegen": "WRANGLER_LOG_PATH=.wrangler/types.log wrangler types --config worker/wrangler.types.jsonc worker-configuration.d.ts",
     "test:service": ".venv/bin/python scripts/test-service.py",
     "files:assets": "node scripts/copy-file-preview-assets.mjs",
-    "predev": "npm run files:assets && npm run service:ui:build",
-    "prebuild": "npm run files:assets && npm run service:ui:build",
-    "build:vercel": "npm run files:assets && npm run service:ui:build && next build --webpack",
-    "build:railway": "npm run files:assets && npm run service:ui:build && RAILWAY_BUILD=1 next build --webpack",
-    "service:ui:build": "node scripts/build-agentscope-ui.mjs"
+    "predev": "npm run files:assets && npm run service:ui:build && npm run operations:ui:build",
+    "prebuild": "npm run files:assets && npm run service:ui:build && npm run operations:ui:build",
+    "build:vercel": "npm run files:assets && npm run service:ui:build && npm run operations:ui:build && next build --webpack",
+    "build:railway": "npm run files:assets && npm run service:ui:build && npm run operations:ui:build && RAILWAY_BUILD=1 next build --webpack",
+    "service:ui:build": "node scripts/build-agentscope-ui.mjs",
+    "operations:ui:build": "node scripts/build-operations-ui.mjs"
   },
   "dependencies": {
     "@assistant-ui/react": "^0.15.30",

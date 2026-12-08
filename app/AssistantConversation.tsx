@@ -1,4 +1,5 @@
 "use client";
+import { ReplyActions } from "./ConversationFeedback";
 import Image from 'next/image';
 import { readPublicationMessage, type PublicationMessagePreview } from './product-publication-message';
 import { StudioButton } from "./StudioControls";
@@ -24,7 +25,6 @@ import {
   MessagePrimitive,
   ComposerPrimitive,
   ActionBarPrimitive,
-  ActionBarMorePrimitive,
   useExternalStoreRuntime,
   useAuiState,
   type ThreadMessageLike,
@@ -48,11 +48,9 @@ import {
   Brain,
   ChevronDown,
   Copy,
-  MoreHorizontal,
   ArrowUp,
   Square,
   Wrench,
-  Download,
   Check,
   PanelLeftOpen,
   PanelLeftClose,
@@ -240,39 +238,12 @@ function CopyMessageButton({ label = "复制消息" }: { label?: string }) {
 }
 
 function Footer() {
-  const { t } = usePreferences();
-  const usage = useAuiState((s) => s.message.metadata.custom.tokenUsage) as TokenUsage | null | undefined;
-  const date = useAuiState((s) => s.message.createdAt);
-  return (
-    <ActionBarPrimitive.Root className="aui-actions" hideWhenRunning>
-      {usage && <Hint content={usage.total_tokens === null ? t("模型未返回可用的 Token 用量") : `${t("输入")} ${usage.input_tokens?.toLocaleString("en-US")} · ${t("输出")} ${usage.output_tokens?.toLocaleString("en-US")}`}><span className="aui-token-usage" >
-        {t("Token 消耗：")} {usage.total_tokens === null ? t("未返回") : usage.total_tokens.toLocaleString("en-US")}
-        {usage.status !== "complete" && <span>（{t(usage.status === "incomplete" ? "统计不完整" : "统计中")}）</span>}
-      </span></Hint>}
-      <CopyMessageButton />
-      <ActionBarMorePrimitive.Root>
-        <Hint content="更多"><ActionBarMorePrimitive.Trigger  aria-label="更多消息操作">
-          <MoreHorizontal size={17} />
-        </ActionBarMorePrimitive.Trigger></Hint>
-        <ActionBarMorePrimitive.Content className="aui-more" sideOffset={6}>
-          <ActionBarPrimitive.ExportMarkdown asChild>
-            <ActionBarMorePrimitive.Item>
-              <Download size={14} />
-              导出 Markdown
-            </ActionBarMorePrimitive.Item>
-          </ActionBarPrimitive.ExportMarkdown>
-        </ActionBarMorePrimitive.Content>
-      </ActionBarMorePrimitive.Root>
-      <time dateTime={date.toISOString()}>
-        {date.toLocaleString("zh-CN", {
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-        })}
-      </time>
-    </ActionBarPrimitive.Root>
-  );
+  const messageId = useAuiState(s => s.message.id);
+  const date = useAuiState(s => s.message.createdAt);
+  const text = useAuiState(s => s.message.parts.filter(part => part.type === "text").map(part => part.type === "text" ? part.text : "").join("\n"));
+  const role = useAuiState(s => s.message.role);
+  if(role !== "assistant") return null;
+  return <ActionBarPrimitive.Root hideWhenRunning><ReplyActions messageId={messageId} text={text} createdAt={date.toISOString()} copyControl={<CopyMessageButton />}/></ActionBarPrimitive.Root>;
 }
 const activityParts = { Text: Markdown, Reasoning, tools: { Fallback: Tool } };
 function AssistantActivity() {
