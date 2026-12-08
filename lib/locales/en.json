@@ -861,5 +861,9 @@
   "搜索模型或提供方…": "Search models or providers…",
   "配置模型名称、接口和访问密钥": "Configure the model name, endpoint and API key",
   "默认接口": "Default endpoint",
-  "自定义模型": "Custom model"
+  "自定义模型": "Custom model",
+  "问题反馈": "Report an issue",
+  "请填写问题描述": "Please describe the issue",
+  "反馈已提交": "Feedback submitted",
+  "提交失败，请重试": "Submission failed. Please try again."
 }

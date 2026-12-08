@@ -1,4 +1,5 @@
 "use client";
+import { ReplyActions } from "./ConversationFeedback";
 import Image from "next/image";
 import { videoProductCards } from "./product-video-context";
 import { outputAssociations } from "./product-management";
@@ -101,7 +102,7 @@ export function CreativeConversation({job,header,onChange,onNavigate,onOpenProdu
           </>;
           const trace=message.trace??creativeTurnTrace(job,outputIds.length,d.media.find(media=>media.id===outputIds[0])?.createdAt??job.createdAt);
           return <article key={index} className={message.role==="user"?s.user:s.assistant} aria-label={message.role==="user"?"你的消息":"创作助手的消息"}>
-            {message.role==="assistant"?<CreativeTurn trace={trace} onFeedback={feedback=>onChange({...job,messages:job.messages.map((item,i)=>i===index?{...item,trace:{...trace,feedback}}:item)})}>{content}</CreativeTurn>:content}
+            {message.role==="assistant"?<CreativeTurn trace={trace} actions={<ReplyActions messageId={`${job.id}:creative:${index}`} text={message.text} createdAt={trace.completedAt} credits={trace.credits}/>} onFeedback={feedback=>onChange({...job,messages:job.messages.map((item,i)=>i===index?{...item,trace:{...trace,feedback}}:item)})}>{content}</CreativeTurn>:content}
           </article>;
         })}
         <div ref={endRef}/>
