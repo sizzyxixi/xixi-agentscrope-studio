@@ -23,12 +23,13 @@ test('like, dislike and session reports share storage, isolate messages, and omi
   const entries=new Map();
   globalThis.localStorage={getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value)};
   globalThis.window=new EventTarget();
-  const first={id:'f1',accountId:'u1',sessionId:'a',messageId:'a1',source:'reply',type:'dislike',description:'失败',reasons:['其他'],createdAt:'now',logs:{sessionId:'a'}};
+  const first={id:'f1',accountId:'u1',sessionId:'a',messageId:'a1',source:'reply',type:'dislike',description:'失败',reasons:['其他'],createdAt:'now',langfuse_trace_link:'https://trace.example.test/traces/a',logs:{sessionId:'a'}};
   saveFeedback(first);
   saveFeedback({...first,id:'f2',sessionId:'b',messageId:'b1',logs:undefined});
   saveFeedback({...first,id:'f3',type:'like',logs:undefined});
   assert.equal(readFeedbackRecords().length,2);
   assert.equal(readFeedbackRecords().find(record=>record.sessionId==='a').type,'like');
+  assert.equal(readFeedbackRecords().find(record=>record.sessionId==='a').langfuse_trace_link,'https://trace.example.test/traces/a');
   assert.ok(readFeedbackRecords().every(record=>!Object.hasOwn(record,'logs')));
   saveFeedback({...first,id:'f4',source:'session',messageId:undefined,logs:{sessionId:'a'}});
   cancelFeedback('u1','a','a1');

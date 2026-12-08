@@ -1,0 +1,21 @@
+.header { display: flex; align-items: center; justify-content: center; gap: 24px; margin: 0 auto 28px; min-height: 144px; color: var(--ink); }
+.illustration { flex: 0 0 144px; width: 144px; height: 144px; object-fit: contain; }
+.content { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; min-width: 0; }
+.content h1 { margin: 0; font-family: var(--sans); font-size: 28px; line-height: 1.4; font-weight: 550; letter-spacing: -.6px; }
+.content > [role="tablist"] { margin: 0; }
+.content > [role="tablist"] button { font-family: var(--sans); font-size: 13px; }
+@media (max-width: 700px) {
+  .header { gap: 12px; min-height: 116px; }
+  .illustration { flex-basis: 112px; width: 112px; height: 112px; }
+  .content { gap: 14px; }
+  .content h1 { font-size: 23px; }
+}
+@media (max-width: 500px) {
+  .header { gap: 4px; align-items: center; margin-bottom: 24px; }
+  .illustration { flex-basis: 72px; width: 72px; height: 100px; }
+  .content { flex: 1; gap: 12px; }
+  .content h1 { font-size: 20px; letter-spacing: -.4px; }
+  .content > [role="tablist"] { gap: 0; padding: 3px; width: 100%; }
+  .content > [role="tablist"] button { flex: 1; gap: 4px; padding: 7px 6px; font-size: 12px; }
+  .content > [role="tablist"] svg { display: none; }
+}

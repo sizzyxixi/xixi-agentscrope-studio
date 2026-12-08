@@ -1,0 +1,38 @@
+.popup { width:300px; max-width:calc(100vw - 24px); padding:8px; border:1px solid var(--line); border-radius:16px; background:var(--surface); color:var(--ink); box-shadow:0 12px 48px #00000020; z-index:250; }
+.membership { padding:12px; border:1px solid var(--line); border-radius:11px; background:var(--soft); }
+.planRow,.planRow > span,.creditsTitle,.creditsTitle > span { display:flex; align-items:center; gap:6px; }
+.planRow,.creditsTitle { justify-content:space-between; }
+.planRow strong { font-size:13px; }
+.upgrade { padding:5px 9px; border:1px solid var(--line); border-radius:7px; background:var(--surface); font-size:12px; }
+.upgrade:hover { background:var(--line); }
+.creditsTitle { margin-top:20px; font-size:12px; color:var(--secondary); }
+.balance { display:flex; align-items:baseline; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.balance strong { color:var(--ink); font-size:22px; letter-spacing:-.5px; font-weight:600; }
+.balance small { color:var(--muted); font-size:12px; }
+.progress { height:5px; margin-top:10px; border-radius:8px; background:var(--line); overflow:hidden; }
+.progress > span { display:block; height:100%; border-radius:inherit; background:var(--ink); }
+.actions { margin-top:8px; display:grid; gap:2px; }
+.actions > a,.actions > button { display:flex; justify-content:flex-start; align-items:center; width:100%; gap:10px; min-height:40px; padding:10px; border:0; border-radius:8px; background:transparent; color:var(--ink); text-decoration:none; font-size:13px; }
+.actions > a:hover,.actions > button:hover { background:var(--soft); }
+.actions span { flex:1; text-align:left; }
+.actions svg:last-child { color:var(--muted); }
+.packageDialog.packageDialog { width:min(1120px,calc(100vw - 32px)); max-width:1120px; }
+.packageBody { padding:20px 24px; }
+.plans { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; }
+.planCard { display:flex; flex-direction:column; padding:18px 14px; border:1px solid var(--line); border-radius:13px; background:var(--surface); min-width:0; }
+.current { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink); background:var(--soft); }
+.planCard h3 { font-size:18px; margin:0 0 6px; }
+.description { color:var(--secondary); font-size:11px; margin:0; }
+.price { font-size:25px; font-weight:600; letter-spacing:-.6px; margin-top:24px; white-space:nowrap; }
+.price small { margin-left:4px; font-size:12px; font-weight:400; color:var(--muted); }
+.allowance { color:var(--secondary); font-size:11px; margin:8px 0 20px; }
+.selectPlan { display:flex; align-items:center; justify-content:center; gap:6px; text-decoration:none; width:100%; min-height:36px; border:1px solid var(--line); background:var(--ink); color:var(--surface); border-radius:8px; font-size:12px; }
+.selectPlan:not(:disabled):hover { background:var(--ink); color:var(--surface); opacity:.85; }
+.selectPlan:disabled { background:var(--surface); color:var(--muted); opacity:1; }
+.planCard ul { display:grid; gap:12px; padding:18px 0 0; border-top:1px solid var(--line); margin:20px 0 0; list-style:none; }
+.planCard li { display:flex; gap:6px; align-items:flex-start; font-size:11px; line-height:1.6; color:var(--secondary); }
+.planCard li svg { flex-shrink:0; margin-top:2px; }
+.packageNote { color:var(--muted); font-size:11px; text-align:center; margin:22px 0 0; }
+@media(max-width:1000px) { .plans { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:680px) { .packageBody { padding:16px; } .plans { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:380px) { .plans { grid-template-columns:1fr; } }

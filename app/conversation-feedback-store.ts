@@ -1,6 +1,6 @@
 export type FeedbackMessage = { id: string; role: string; content: string; createdAt?: string; parts?: unknown[]; activity?: unknown; tokenUsage?: unknown };
 export type FeedbackTarget = { sessionId: string; title: string; messages: FeedbackMessage[]; events?: unknown[]; agent?: string; model?: string };
-export type FeedbackRecord = { id: string; accountId: string; sessionId: string; messageId?: string; type: "like" | "dislike"; source: "reply" | "session"; reasons: string[]; description: string; createdAt: string; logs?: unknown };
+export type FeedbackRecord = { id: string; accountId: string; sessionId: string; messageId?: string; type: "like" | "dislike"; source: "reply" | "session"; reasons: string[]; description: string; createdAt: string; logs?: unknown; langfuse_trace_link?: string };
 export const feedbackStorageKey = "moonclaw-conversation-feedback-v1";
 export const feedbackChanged = "moonclaw-feedback-changed";
 

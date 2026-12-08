@@ -27,7 +27,7 @@ import s from "./creative-conversation.module.css";
 import { MaterialTaskReferences, savedLibraryReferences } from "./MaterialTaskReferences";
 import { normalizeGenerationModel } from "./generation-models";
 
-type Props = {job:CreativeJob;header?:ReactNode;onChange:(job:CreativeJob)=>void;onNavigate:(view:"products"|"assets"|"publish")=>void;onOpenProduct:(id:string)=>void};
+type Props = {job:CreativeJob;header?:ReactNode;onChange:(job:CreativeJob)=>void;onNavigate:(view:"products"|"assets")=>void;onOpenProduct:(id:string)=>void};
 export function CreativeConversation({job,header,onChange,onNavigate,onOpenProduct}:Props) {
   const d=useCommerceDemo();
   const toast=useToast();
@@ -97,7 +97,7 @@ export function CreativeConversation({job,header,onChange,onNavigate,onOpenProdu
             <p>{message.text}</p>
             {message.role==="user"&&messageFields.length>0&&<StructuredPrompt fields={messageFields} onChange={editMessageField} compact/>}
             {job.mode==="video"&&message.role==="assistant"&&index===job.messages.length-1&&!["rendered","placeholder"].includes(job.fields.videoStage)&&<VideoPlanReview job={job} onChange={onChange} onGenerate={generateVideo}/>}
-            {job.mode==="video"&&outputIds.length>0&&<CreativeVideoResult job={job} items={outputIds.flatMap(id=>{const media=d.media.find(m=>m.id===id);return media?.type==="video"?[media,...(media.parentId?d.media.filter(parent=>parent.id===media.parentId):[])]:[];})} onManage={()=>onNavigate("publish")}/>}
+            {job.mode==="video"&&outputIds.length>0&&<CreativeVideoResult job={job} items={outputIds.flatMap(id=>{const media=d.media.find(m=>m.id===id);return media?.type==="video"?[media,...(media.parentId?d.media.filter(parent=>parent.id===media.parentId):[])]:[];})}/>}
             {job.mode!=="video"&&outputIds.length>0&&<CreativeImageGroup job={job} items={outputIds.flatMap(id=>{const media=d.media.find(m=>m.id===id);return media?[media]:[];})} onEdit={id=>setEditing({id,ids:outputIds})} onCanvas={id=>setEditing({id,ids:outputIds,canvas:job.editorKind!=="packaging"})} onCopy={media=>void copy(media)} onReference={reference} onDownload={media=>void download(media)}/>}
           </>;
           const trace=message.trace??creativeTurnTrace(job,outputIds.length,d.media.find(media=>media.id===outputIds[0])?.createdAt??job.createdAt);
