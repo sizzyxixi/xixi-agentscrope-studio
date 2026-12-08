@@ -18,7 +18,7 @@ function defaultFeedbackFilters(currentTime = Date.now()) {
   start.setUTCMonth(start.getUTCMonth() - 1);
   const lastDay = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0)).getUTCDate();
   start.setUTCDate(Math.min(end.getUTCDate(), lastDay));
-  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10), user: '', type: '', reason: '', model: '', clientVersion: '', status: '', trace: '', source: '' };
+  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10), user: '', type: '', reason: '', model: '', status: '', trace: '', source: '' };
 }
 
 function feedbackRecords() {
@@ -62,7 +62,6 @@ function filterFeedback(records, filters) {
     && (!filters.type || record.type === filters.type)
     && (!filters.reason || record.reasons.includes(filters.reason))
     && (!filters.model || record.model === filters.model)
-    && (!filters.clientVersion || record.clientVersion === filters.clientVersion)
     && (!filters.status || record.status === filters.status)
     && (!trace || [record.trace, record.message].some(value => value.toLowerCase().includes(trace)))
     && (!filters.source || record.source === filters.source))
@@ -142,7 +141,6 @@ function feedbackListing() {
   const pages = Math.max(1, Math.ceil(filtered.length / feedbackPageSize));
   feedbackPage = Math.max(1, Math.min(feedbackPage, pages));
   const modelOptions = [['', '全部模型'], ...feedbackModels.map(model => [model.name, model.name])];
-  const versionOptions = [['', '全部版本'], ...[...new Set(feedbackRecords().map(record => record.clientVersion))].sort().map(version => [version, version])];
   return `<section class="feedback-page" aria-labelledby="feedback-heading">
     <div class="feedback-heading"><div><h1 id="feedback-heading">用户反馈</h1><p class="muted">查看用户对 AI 回复的评价，定位问题与生成记录。</p></div><span class="tag purple">演示数据</span></div>
     <form class="filters feedback-filters" id="feedback-filters">
@@ -155,7 +153,6 @@ function feedbackListing() {
       ${feedbackSelect('type', '反馈类型', [['', '全部类型'], ['like', '点赞'], ['dislike', '点踩']])}
       ${feedbackSelect('reason', '点踩原因', [['', '全部原因'], ...feedbackReasons.map(reason => [reason, reason])])}
       ${feedbackSelect('model', '模型名称', modelOptions)}
-      ${feedbackSelect('clientVersion', '版本', versionOptions)}
       ${feedbackSelect('status', '反馈状态', [['', '全部状态'], ['valid', '有效'], ['cancelled', '已取消']])}
       ${feedbackInput('trace', 'Trace / 消息 ID', 'Langfuse Trace ID / 消息 ID')}
       ${feedbackSelect('source', '来源', [['', '全部来源'], ['web', 'WEB端'], ['desktop', '桌面端']])}

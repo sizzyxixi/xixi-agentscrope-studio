@@ -21,12 +21,10 @@ test('feedback supports user identities, message and trace searches, and combine
   const run = fixture();
   for (const user of ['wm124934141', '13800138000', 'MERCHANT@EXAMPLE.COM']) assert.equal(run(`apply({user:${JSON.stringify(user)}})`), 1);
   for (const trace of ['TRACE_1', 'msg_1']) assert.equal(run(`apply({trace:${JSON.stringify(trace)}})`), 1);
-  assert.equal(run(`apply({type:'dislike',reason:'未解决问题',model:'Qwen3.5-Plus',clientVersion:'1.0.0',status:'cancelled',source:'desktop'})`), 1);
+  assert.equal(run(`apply({type:'dislike',reason:'未解决问题',model:'Qwen3.5-Plus',status:'cancelled',source:'desktop'})`), 1);
   assert.equal(run(`apply({model:'Qwen3.5-Plus'})`), 1);
-  assert.equal(run(`apply({clientVersion:'1.0.0'})`), 1);
-  assert.equal(run(`apply({clientVersion:'1.0'})`), 0);
-  assert.equal(run(`filterFeedback([{...record,modelVersion:'another-model-release'}],{...defaultFeedbackFilters(currentTime),model:'Qwen3.5-Plus',clientVersion:'1.0.0'},currentTime).length`), 1);
-  for (const changes of [{user:'unknown'}, {trace:'obs_1'}, {type:'like'}, {reason:'其他'}, {model:'Qwen3-Max'}, {clientVersion:'2.0.0'}, {status:'valid'}, {source:'web'}]) {
+  assert.equal(run(`filterFeedback([{...record,modelVersion:'another-model-release'}],{...defaultFeedbackFilters(currentTime),model:'Qwen3.5-Plus'},currentTime).length`), 1);
+  for (const changes of [{user:'unknown'}, {trace:'obs_1'}, {type:'like'}, {reason:'其他'}, {model:'Qwen3-Max'}, {status:'valid'}, {source:'web'}]) {
     assert.equal(run(`apply(${JSON.stringify(changes)})`), 0);
   }
 });
@@ -102,6 +100,7 @@ test('export includes all filtered records in list order regardless of paginatio
   assert.equal(rows[1][0], 'FB29');
   assert.equal(rows[30][0], 'FB0');
   assert.equal(rows[1][6], 'Qwen3.5-Plus');
+  assert.equal(rows[1][11], '1.0.0');
   assert.equal(rows[1][15], '跟进29');
   assert.equal(rows[0].includes('操作'), false);
 });
