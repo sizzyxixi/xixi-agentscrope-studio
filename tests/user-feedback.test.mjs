@@ -6,12 +6,12 @@ import { read, utils } from '@e965/xlsx';
 
 const source = readFileSync(new URL('../public/operations-demo/user-feedback.js', import.meta.url), 'utf8');
 function fixture() {
-  const sandbox = { Date, window: {} };
+  const sandbox = { Date, URL, window: {}, ico: () => '', esc: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') };
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
   const run = code => vm.runInContext(code, sandbox);
   run(`const currentTime = Date.parse('2026-12-07T12:00:00+08:00');
-    const record = {id:'FB1',user:'WM124934141',phone:'13800138000',email:'merchant@example.com',type:'dislike',reasons:['回答不准确','未解决问题'],description:'数据有误',agent:'选品助手',model:'Qwen3.5-Plus',modelVersion:'2026-11-20',clientVersion:'1.0.0',status:'cancelled',source:'desktop',session:'session_1',message:'msg_1',trace:'trace_1',observation:'obs_1',created:currentTime-1000,updated:currentTime};
+    const record = {id:'FB1',user:'WM124934141',phone:'13800138000',email:'merchant@example.com',type:'dislike',reasons:['回答不准确','未解决问题'],description:'数据有误',agent:'选品助手',model:'Qwen3.5-Plus',modelVersion:'2026-11-20',clientVersion:'1.0.0',status:'cancelled',source:'desktop',session:'session_1',message:'msg_1',trace:'trace_1',langfuse_trace_link:'https://trace.example.test/traces/trace_1',observation:'obs_1',created:currentTime-1000,updated:currentTime};
     const apply = changes => filterFeedback([record], {...defaultFeedbackFilters(currentTime),...changes}, currentTime).length;
   `);
   return run;
@@ -96,12 +96,13 @@ test('export includes all filtered records in list order regardless of paginatio
   assert.ok(result.content.startsWith('\uFEFF'));
   const rows = exportedRows(result);
   assert.equal(rows.length, 31);
-  assert.equal(rows[0].length, 17);
+  assert.equal(rows[0].length, 18);
   assert.equal(rows[1][0], 'FB29');
   assert.equal(rows[30][0], 'FB0');
   assert.equal(rows[1][6], 'Qwen3.5-Plus');
-  assert.equal(rows[1][11], '1.0.0');
-  assert.equal(rows[1][15], '跟进29');
+  assert.equal(rows[1][10], 'https://trace.example.test/traces/trace_1');
+  assert.equal(rows[1][12], '1.0.0');
+  assert.equal(rows[1][16], '跟进29');
   assert.equal(rows[0].includes('操作'), false);
 });
 
@@ -111,11 +112,11 @@ test('CSV preserves Chinese, quotes and multiline descriptions and treats formul
   run(`record.description=${JSON.stringify(description)}; record.log_url='https://example.test/feedback.log'; record.remark='=1+1';`);
   const rows = exportedRows(run('createFeedbackExport([record],defaultFeedbackFilters(currentTime))'));
   assert.equal(rows[1][4], description);
-  assert.equal(rows[1][14], 'https://example.test/feedback.log');
-  assert.equal(rows[1][15], "'=1+1");
+  assert.equal(rows[1][15], 'https://example.test/feedback.log');
+  assert.equal(rows[1][16], "'=1+1");
   for (const remark of [' +1+1', '\t@SUM(A1)', '-2+3']) {
     run(`record.remark=${JSON.stringify(remark)}`);
-    assert.equal(exportedRows(run('createFeedbackExport([record],defaultFeedbackFilters(currentTime))'))[1][15], `'${remark}`);
+    assert.equal(exportedRows(run('createFeedbackExport([record],defaultFeedbackFilters(currentTime))'))[1][16], `'${remark}`);
   }
 });
 
@@ -123,4 +124,20 @@ test('empty export produces no file', () => {
   const run = fixture();
   assert.equal(run('createFeedbackExport([],defaultFeedbackFilters(currentTime))'), null);
   assert.equal(run("createFeedbackExport([record],{...defaultFeedbackFilters(currentTime),user:'no-match'})"), null);
+});
+
+
+test('trace link opens the stored HTTP URL and rejects missing or executable addresses', () => {
+  const run = fixture();
+  const link = 'https://trace.example.test/project/a/traces/b?view=full&scope=all';
+  run(`record.langfuse_trace_link=${JSON.stringify(link)}`);
+  const row = run('feedbackRow(record)');
+  assert.ok(row.includes('href="'+link.replaceAll('&','&amp;')+'"'));
+  assert.ok(row.includes('target="_blank" rel="noopener noreferrer"'));
+  assert.equal(exportedRows(run('createFeedbackExport([record],defaultFeedbackFilters(currentTime))'))[1][10], link);
+  for (const value of ['', null, 'javascript:alert(1)', 'data:text/html,example', '/traces/relative']) {
+    run(`record.langfuse_trace_link=${JSON.stringify(value)}`);
+    assert.equal(run('feedbackTraceUrl(record)'), '');
+    assert.ok(!run('feedbackRow(record)').includes('查看调用链路'));
+  }
 });

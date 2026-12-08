@@ -37,8 +37,8 @@
 .feedback-tablewrap .feedback-table th:nth-child(4),.feedback-tablewrap .feedback-table th:nth-child(5){width:250px}
 .feedback-tablewrap .feedback-table th:nth-child(5){width:auto}
 .feedback-tablewrap .feedback-table th:nth-child(6){width:190px}
-.feedback-tablewrap .feedback-table th:nth-child(10),.feedback-tablewrap .feedback-table th:nth-child(11){width:210px}
-.feedback-tablewrap .feedback-table th:nth-child(12),.feedback-tablewrap .feedback-table th:nth-child(13),.feedback-tablewrap .feedback-table th:nth-child(14),.feedback-tablewrap .feedback-table th:nth-child(16){width:120px}
+.feedback-tablewrap .feedback-table th:nth-child(10),.feedback-tablewrap .feedback-table th:nth-child(12){width:210px}
+.feedback-tablewrap .feedback-table th:nth-child(13),.feedback-tablewrap .feedback-table th:nth-child(14),.feedback-tablewrap .feedback-table th:nth-child(15),.feedback-tablewrap .feedback-table th:nth-child(17){width:120px}
 .feedback-tablewrap .feedback-table th:last-child{width:190px;border-right:0}
 .feedback-table td{font-size:13px;vertical-align:middle;height:68px;background:white}
 .feedback-table td:first-child,.feedback-table td:nth-child(2),.feedback-table th:first-child,.feedback-table th:nth-child(2){position:sticky;left:0;z-index:2}
@@ -81,7 +81,7 @@
 .operations-select-option:is([data-focused="true"],[data-hovered="true"]){background:#f6f2ff}
 .operations-select-option .list-box-item__indicator svg{width:14px;height:14px;color:var(--purple)}
 .feedback-pagination .operations-select-control{width:112px}
-.feedback-tablewrap .feedback-table th:nth-child(15){width:120px}
+.feedback-tablewrap .feedback-table th:nth-child(16){width:120px}
 .operations-date-range-control,.operations-date-range{width:100%;min-width:0}
 .operations-date-range-trigger{display:flex;align-items:center;justify-content:space-between;gap:5px;width:100%;height:34px;min-height:34px;padding:6px 9px;border:1px solid #d9d9d9;border-radius:5px;background:#fff;color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums;line-height:20px;white-space:nowrap;box-shadow:none;cursor:pointer}
 .operations-date-range-trigger:hover{border-color:#a881ff}
@@ -100,9 +100,9 @@
 .operations-date-range-popover th{height:30px;color:var(--muted);font-weight:400}
 .operations-date-range-popover [data-slot="range-calendar-cell"]{height:34px;min-width:0}
 .operations-date-range-hint{margin:12px 0 0;border-top:1px solid #eee8f5;padding-top:10px;font-size:12px;text-align:center;color:var(--muted)}
-.feedback-tablewrap .feedback-table{min-width:3400px}
-.feedback-tablewrap .feedback-table th:nth-child(16){width:240px}
-.feedback-tablewrap .feedback-table th:nth-child(17){width:190px}
+.feedback-tablewrap .feedback-table{min-width:3580px}
+.feedback-tablewrap .feedback-table th:nth-child(17){width:240px}
+.feedback-tablewrap .feedback-table th:nth-child(18){width:190px}
 .feedback-tablewrap .feedback-table th:last-child{width:90px;right:0;z-index:3}
 .feedback-table td:last-child:not([colspan]){position:sticky;right:0;z-index:2}
 /* Paint the fixed-column edges with each cell so they travel with sticky columns. */

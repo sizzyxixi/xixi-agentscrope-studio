@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Images, Video, ArrowUpRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { TemplateFilters } from "./TemplateFilters";
 import { emptyTemplateFilters,matchesTemplate,type TemplateFiltersState } from "./template-filtering";
 import { VideoScenePicker } from "./VideoScenePicker";
@@ -13,7 +13,8 @@ import { CreativeConversation } from "./CreativeConversation";
 import { ExploreGallery } from "./ExploreGallery";
 import { CreationComposer } from "./CreationComposer";
 import { CommerceDemoProvider, useCommerceDemo } from "./CommerceDemoContext";
-import { SocialPublishing } from "./SocialPublishing";
+import { TaskEntryHeader } from "./TaskEntryHeader";
+import { TaskModeTabs } from "./TaskModeTabs";
 import { ProductPicker } from "./CommercePanels";
 import type { ProductPublicationContext } from "./product-publication";
 import { ProductWorkspace as ProductHub } from "./ProductWorkspace";
@@ -28,19 +29,19 @@ import s from "./commerce-demo.module.css";
 import { StudioButton } from "./StudioControls";
 import { MaterialLibrary } from "./MaterialLibrary";
 import { normalizeGenerationModel } from "./generation-models";
-export type CreativeView = "create" | "explore" | "assets" | "products" | "publish";
-type Props = {creationRequest?:{mode:"image"|"video";id:number};token?:string;claimShopMocks?:boolean;view:CreativeView|"conversation";onPublishToStore:(context:ProductPublicationContext)=>void;onNavigate:(view:CreativeView)=>void;conversation?:CreativeJob;conversationHeader?:ReactNode;onSession:(job:CreativeJob,open:boolean)=>void};
+export type CreativeView = "create" | "explore" | "assets" | "products";
+type Props = {onStore:()=>void;creationRequest?:{mode:"image"|"video";id:number};token?:string;claimShopMocks?:boolean;view:CreativeView|"conversation";onPublishToStore:(context:ProductPublicationContext)=>void;onNavigate:(view:CreativeView)=>void;conversation?:CreativeJob;conversationHeader?:ReactNode;onSession:(job:CreativeJob,open:boolean)=>void};
 export function CreativeStudio(props:Props){return <CommerceDemoProvider><CreativeWorkspace {...props}/></CommerceDemoProvider>;}
 const templateAspectRatios=["3 / 4","1 / 1","4 / 5","4 / 3","2 / 3","1 / 1","4 / 5","3 / 4"];
-function CreativeWorkspace({creationRequest,token="",claimShopMocks=false,view,onNavigate,conversation,conversationHeader,onSession,onPublishToStore}:Props){
+function CreativeWorkspace({onStore,creationRequest,token="",claimShopMocks=false,view,onNavigate,conversation,conversationHeader,onSession,onPublishToStore}:Props){
  const composerRef=useRef<HTMLElement>(null);
 
  const d=useCommerceDemo();const [hasTool,setHasTool]=useState(false);const languageModel="通用语言模型";const [mode,setMode]=useState("image");const [scene,setScene]=useState("");const [tool,setTool]=useState("");const [prompt,setPrompt]=useState("");const [ratio,setRatio]=useState("智能比例");const amount="2";const [videoSettings,setVideoSettings]=useState<VideoSettings>({...defaultVideoSettings});const [quality,setQuality]=useState("1K");const [imageModel,setImageModel]=useState("image2");const [videoModel,setVideoModel]=useState("标准");const model=normalizeGenerationModel(mode,mode==="video"?videoModel:imageModel);const setModel=mode==="video"?setVideoModel:setImageModel;const [promptParameters,setPromptParameters]=useState<PromptField[]>([]);const context=promptFieldContext(promptParameters);const platform=context.platform??"通用",language=mode==="video"?videoSettings.language:context.language??"无文字",site=mode==="video"?videoSettings.country:"通用";const [fields,setFields]=useState<Record<string,string>>({});const [template,setTemplate]=useState<DemoTemplate|null>(null);
- useEffect(()=>{if(!creationRequest)return;const frame=requestAnimationFrame(()=>{setMode(creationRequest.mode);setQuality(creationRequest.mode==="video"?"768P":"1K");});return()=>cancelAnimationFrame(frame);},[creationRequest]);
  const [platformDialog,setPlatformDialog]=useState<{template?:DemoTemplate}|null>(null);
  const [picker,setPicker]=useState(false);const [templatePreview,setTemplatePreview]=useState<DemoTemplate|null>(null);
  const [templateFilters,setTemplateFilters]=useState<TemplateFiltersState>(emptyTemplateFilters);
  const [visibleTemplates,setVisibleTemplates]=useState(12);
+ useEffect(()=>{if(!creationRequest)return;const frame=requestAnimationFrame(()=>{setMode(creationRequest.mode);setQuality(creationRequest.mode==="video"?"768P":"1K");setTemplateFilters(previous=>({...previous,scene:"",tool:""}));setVisibleTemplates(12);setHasTool(false);setRatio("智能比例");setTool("");setScene("");setPromptParameters([]);setTemplate(null);});return()=>cancelAnimationFrame(frame);},[creationRequest]);
  const filterTemplates=(next:TemplateFiltersState)=>{setTemplateFilters(next);setVisibleTemplates(12);};
  const productList=d.products.filter(p=>d.referenceProducts.includes(p.id));
  const selectVideoTool=(name:string)=>{if(hasTool&&tool===name)return;const scenario=videoScenarios.find(item=>item.name===name);if(!scenario)return;setHasTool(true);setScene(name);setTool(name);setTemplate(null);setFields({});setPromptParameters(videoPromptFields(name));setPrompt(scenario.prompt);if(name==="视频翻译")setRatio("智能比例");};
@@ -105,10 +106,9 @@ function CreativeWorkspace({creationRequest,token="",claimShopMocks=false,view,o
  const templateCards=<div className={s.templateMasonry}>{templates.slice(0,visibleTemplates).map(t=><article key={t.id}><StudioButton className={s.templateImage} aria-label={`预览模板：${t.title} · ${t.style}`} onClick={()=>setTemplatePreview(t)}><Image src={t.cover} alt={t.title} width={480} height={600} unoptimized loading="lazy" style={{aspectRatio:templateAspectRatios[templateCatalog.indexOf(t)%templateAspectRatios.length]}}/><span>{t.structure.length>1?`${t.structure.length} 图 / 模块`:"灵感模板"}</span><div className={s.imageCaption}><strong>{t.title}</strong><small>{t.style} <ArrowUpRight size={15}/></small></div></StudioButton></article>)}</div>;
  return <div className={s.workspace} data-view={view}><div className={view==="assets"?s.assetContent:s.content}>
  <div hidden={view!=="products"}><ProductHub onReferenceImage={referenceProductImage} onCreateVideo={createProductVideo} token={token} claimShopMocks={claimShopMocks} onPublishToStore={onPublishToStore}/></div><div className={s.assetPanel} hidden={view!=="assets"}><MaterialLibrary onCreate={value=>{if(value)setPrompt(value);onNavigate("create");requestAnimationFrame(()=>composerRef.current?.querySelector("textarea")?.focus());}} onOpenProduct={openProduct} onOpenSource={id=>{const job=d.jobs.find(j=>j.id===id);if(job)onSession(job,true);}}/></div>
- {view==="create"&&<><div className={s.hero}><h1>你好，今天想要创作什么？</h1></div><div className={s.sceneTabs}>{["image","video"].map(x=><StudioButton key={x} aria-pressed={mode===x} className={mode===x?s.active:""} onClick={()=>{setMode(x);filterTemplates({...templateFilters,scene:"",tool:""});setHasTool(false);setQuality(x==="video"?"768P":"1K");setRatio("智能比例");setTool("");setScene("");setPromptParameters([]);setTemplate(null);}}>{x==="image"?<Images size={16}/>:<Video size={16}/>} {x==="image"?"图片生成":"视频生成"}</StudioButton>)}</div><CreationComposer composerRef={composerRef} prompt={prompt} onPrompt={setPrompt} onSend={create} promptFields={promptParameters} onPromptFieldChange={(key,value)=>setPromptParameters(previous=>mode==="video"?changeVideoPromptField(previous,key,value):changePromptField(previous,key,value))} ratio={ratio} onRatio={setRatio} quality={quality} onQuality={setQuality} model={model} onModel={setModel} mode={mode} videoSettings={videoSettings} onVideoSettings={setVideoSettings} tool={hasTool?tool:null} template={template?.title??null} onRemoveTool={()=>{filterTemplates({...templateFilters,tool:""});setHasTool(false);setTool("");setScene("");setTemplate(null);setPromptParameters([]);setFields({});}} onMore={onNavigate}/>
+ {view==="create"&&<><TaskEntryHeader><TaskModeTabs value={mode === "video" ? "video" : "image"} onChange={next => { if(next === "store"){onStore();return;} setMode(next);filterTemplates({...templateFilters,scene:"",tool:""});setHasTool(false);setQuality(next==="video"?"768P":"1K");setRatio("智能比例");setTool("");setScene("");setPromptParameters([]);setTemplate(null); }}/></TaskEntryHeader><CreationComposer composerRef={composerRef} prompt={prompt} onPrompt={setPrompt} onSend={create} promptFields={promptParameters} onPromptFieldChange={(key,value)=>setPromptParameters(previous=>mode==="video"?changeVideoPromptField(previous,key,value):changePromptField(previous,key,value))} ratio={ratio} onRatio={setRatio} quality={quality} onQuality={setQuality} model={model} onModel={setModel} mode={mode} videoSettings={videoSettings} onVideoSettings={setVideoSettings} tool={hasTool?tool:null} template={template?.title??null} onRemoveTool={()=>{filterTemplates({...templateFilters,tool:""});setHasTool(false);setTool("");setScene("");setTemplate(null);setPromptParameters([]);setFields({});}} onMore={onNavigate}/>
  {mode==="image"?<><SceneToolPicker selectedScene={scene} selectedTool={hasTool?tool:""} onSelect={(sceneName,name)=>selectTool(name,sceneName)} onBrowse={sceneName=>filterTemplates({...templateFilters,scene:sceneName,tool:hasTool&&scene===sceneName?tool:""})}/><div className={s.sectionBar}><strong>精选模板</strong><StudioButton className={s.textButton} onClick={()=>onNavigate("explore")}>全部模板 →</StudioButton></div><TemplateFilters value={templateFilters} onChange={filterTemplates} showScene={false} showTools={false}/>{templates.length?<>{templateCards}{templates.length>visibleTemplates&&<div className={s.templateMore}><StudioButton onClick={()=>setVisibleTemplates(count=>count+12)}>加载更多模板 <ArrowRight size={13}/></StudioButton></div>}</>:<div className={s.empty}>没有符合条件的模板<StudioButton className={s.textButton} onClick={()=>filterTemplates({...templateFilters,platform:"",category:""})}>重置筛选</StudioButton></div>}</>:<VideoScenePicker selected={hasTool?tool:""} onSelect={selectVideoTool} onProduct={()=>setPicker(true)}/>}</>}
  {view==="conversation"&&conversation&&<CreativeConversation key={conversation.id} job={conversation} header={conversationHeader} onChange={job=>{d.setJobs(old=>old.some(item=>item.id===job.id)?old.map(item=>item.id===job.id?job:item):[job,...old]);onSession(job,false);}} onNavigate={onNavigate} onOpenProduct={openProduct}/>}
- {view==="publish"&&<SocialPublishing/>}
  {view==="explore"&&<ExploreGallery onApply={applyTemplate}/>}
 
  </div>

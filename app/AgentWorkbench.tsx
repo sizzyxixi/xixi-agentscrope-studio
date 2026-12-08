@@ -5,9 +5,14 @@ import sidebarStyles from "./sidebar.module.css";
 import { ConversationFeedbackContext, ConversationFeedbackDialog } from "./ConversationFeedback";
 import type { FeedbackTarget } from "./conversation-feedback-store";
 import { Flag } from "lucide-react";
+import { TaskModeTabs } from "./TaskModeTabs";
+import { AccountMenu } from "./AccountMenu";
 import { NotificationInbox } from "./notifications/NotificationInbox";
 import authStyles from "./auth-entry.module.css";
 import { sessionGroups, useSessionPages } from "./use-session-pages";
+import { deleteSessionBatch } from "./session-batch-delete";
+import { AgentSessionList } from "./AgentSessionList";
+import type { SessionAgentGroup } from "./session-agent-groups";
 import { TaskSearchDialog } from "./TaskSearchDialog";
 import { ProfileSettings, type ProfileUser } from "./ProfileSettings";
 import { restoreGuide, emptyGuideProfile, type GuideProfile } from "@/lib/new-user-guide";
@@ -25,12 +30,10 @@ import Image from "next/image";
 
 import {
   AlarmClock,
-  Blocks,
   DiamondPlus,
-  FolderOpen,
   SquareUser,
 } from "./lucide-icons";
-import { MoreHorizontal, Pin, PinOff, Pencil, Trash2, Send, Compass, Palette, LibraryBig, Bot, ChevronRight, Images, Package, BookOpen, Search, PanelLeftClose, PanelLeftOpen, Store } from "lucide-react";
+import { MoreHorizontal, Pin, PinOff, Pencil, Trash2, LibraryBig, ChevronRight, Images, Package, BookOpen, Search, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/hero-ui/dropdown-menu";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CapabilityTab, ConsoleView, StudioConsole, consoleApi, downloadFile } from "./StudioConsole";
@@ -470,7 +473,6 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
   // share the same state, without render-time random IDs or timestamps.
   const [sessions, setSessions] = useState<Session[]>([]);
   const [showTaskSearch,setShowTaskSearch]=useState(false);
-  const sessionScrollTop = useRef(0);
   const [currentSessionId, setCurrentSessionId] = useState("");
   const [input, setInput] = useState("");
   const homeInitialized=useRef("");
@@ -506,6 +508,14 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
   const agentChatBusyRef = useRef(false);
   const accountEpochRef = useRef(0);
   const historyEpochRef = useRef(0);
+  const deletedSessionIds = useRef(new Map<number, Set<string>>());
+  const wasDeleted = (id: string) => deletedSessionIds.current.get(accountEpochRef.current)?.has(id) ?? false;
+  const rememberDeleted = (ids: string[]) => {
+    const epoch = accountEpochRef.current;
+    const known = deletedSessionIds.current.get(epoch) ?? new Set<string>();
+    ids.forEach(id => known.add(id));
+    deletedSessionIds.current.set(epoch, known);
+  };
 
   const selectedModel = useMemo(
     () => modelSettings.find((model) => model.id === selectedModelId) ?? modelSettings.find((model) => model.isDefault),
@@ -530,13 +540,13 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
 
   const hydrateSessions = (incoming: Session[]) => {
     window.queueMicrotask(() => {
-      let nextSessions = incoming;
+      let nextSessions = incoming.filter(session => !wasDeleted(session.id));
       const account = JSON.parse(window.localStorage.getItem(activeAuthStorageKey()) || "null") as { user?: CurrentUser } | null;
       const namespace = `${storageKey}:${account?.user?.id ?? "guest"}`;
       const selected = window.localStorage.getItem(`${namespace}:selected`);
       try {
         const cached = JSON.parse(window.localStorage.getItem(namespace) || "[]") as Session[];
-        if (Array.isArray(cached)) nextSessions = [...nextSessions, ...cached.filter(session=>(session.creativeJob||session.listingTaskId||session.productPublication)&&!nextSessions.some(item=>item.id===session.id))];
+        if (Array.isArray(cached)) nextSessions = [...nextSessions, ...cached.filter(session=>!wasDeleted(session.id)&&(session.creativeJob||session.listingTaskId||session.productPublication)&&!nextSessions.some(item=>item.id===session.id))];
       } catch { /* Invalid cached history does not prevent loading. */ }
       if (!window.localStorage.getItem(`${namespace}:creative-samples-v2`)) {
         nextSessions = [...nextSessions, ...creativeSampleJobs.filter(job => !nextSessions.some(session => session.id === job.id)).map(job => ({
@@ -568,7 +578,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
         nextSessions=[fresh,...nextSessions.filter(s=>!isSessionDraft(s))];setSessions(nextSessions);setCurrentSessionId(fresh.id);setInput("");setSessionsHydrated(true);return;
       }
       setSessions(nextSessions);
-      setCurrentSessionId(previous => nextSessions.some(session => session.id === previous) ? previous : selected && nextSessions.some(session=>session.id===selected) ? selected : nextSessions[0].id);
+      setCurrentSessionId(previous => nextSessions.some(session => session.id === previous) ? previous : selected && nextSessions.some(session=>session.id===selected) ? selected : nextSessions[0]?.id ?? "");
       setSessionsHydrated(true);
     });
   };
@@ -688,7 +698,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
   }, []);
 
   useEffect(() => {
-    if (sessions.length > 0 && sessionsHydrated) {
+    if (sessionsHydrated) {
       window.localStorage.setItem(`${storageKey}:${currentUser?.id ?? "guest"}`, JSON.stringify(sessions.filter(session => !isSessionDraft(session))));
     }
   }, [sessions, currentUser, sessionsHydrated]);
@@ -726,8 +736,8 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
       const existing = new Set(previous.map(session => session.id));
       return [...previous.map(session => {
         const item = updates.get(session.id);
-        return item ? { ...session, title: item.title, updatedAt: item.updated_at, pinned: item.pinned, sourceKind: item.source_kind } : session;
-      }), ...incoming.filter(session => !existing.has(session.id)).map(fromBackendSession)];
+        return item ? { ...session, title: item.title, updatedAt: item.updated_at, pinned: item.pinned, sourceKind: item.source_kind, ...(session.summaryOnly ? {status:item.status ?? session.status} : {}) } : session;
+      }), ...incoming.filter(session => !existing.has(session.id) && !wasDeleted(session.id)).map(fromBackendSession)];
     }),
   });
 
@@ -777,7 +787,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
   }, [view, selectedSessionId, authToken]);
 
   const filteredSessions = sessions.filter(session => !isSessionDraft(session)).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt)||b.id.localeCompare(a.id));
-  const {pages:searchPages,loadMore:loadSearchPage,refresh:refreshSearch}=useSessionPages<BackendSession>({token:showTaskSearch?authToken:"",search:sessionSearch,onPage:incoming=>setSessions(previous=>{const known=new Set(previous.map(x=>x.id));return [...previous,...incoming.filter(x=>!known.has(x.id)).map(fromBackendSession)];})});
+  const {pages:searchPages,loadMore:loadSearchPage,refresh:refreshSearch}=useSessionPages<BackendSession>({token:showTaskSearch?authToken:"",search:sessionSearch,onPage:incoming=>setSessions(previous=>{const known=new Set(previous.map(x=>x.id));return [...previous,...incoming.filter(x=>!known.has(x.id)&&!wasDeleted(x.id)).map(fromBackendSession)];})});
   const searchResults=filteredSessions.filter(x=>x.title.toLowerCase().includes(sessionSearch.trim().toLowerCase()));
   const actionSession = sessions.find(session => session.id === sessionAction?.id);
   const prepareSessionAction = (session: Session, kind: "rename" | "delete") => {
@@ -820,6 +830,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
       if (epoch !== accountEpochRef.current) return false;
       if (kind === "rename") updateSession(target.id, session => ({ ...session, title, customTitle: true, persisted: (!target.demo && !!authToken) || session.persisted }));
       else {
+        rememberDeleted([target.id]);
         const remaining = sessions.filter(session => session.id !== target.id);
         const next = remaining.length ? remaining : seedSessions();
         setSessions(next);
@@ -855,32 +866,6 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
     );
   };
 
-  const createTask = (title = "新对话", opening?: string, guideProfile?:GuideProfile) => {
-    const fresh = defaultSession();
-    const next = {
-      ...fresh,
-      ...(!opening?guideHomeSession(guideProfile??readSavedGuideProfile(currentUser?.id??"guest")):{}),
-      title,
-      subtitle: opening ? "由定时任务创建的新会话" : fresh.subtitle,
-      messages: opening
-        ? [
-            ...fresh.messages,
-            {
-              id: createId("msg"),
-              role: "system" as Role,
-              content: opening,
-            },
-          ]
-        : fresh.messages,
-    };
-
-    setSessions((previous) => [next, ...previous.filter(session => !isSessionDraft(session))]);
-    setCurrentSessionId(next.id);
-    setInput("");
-    setSessionMessage("");
-    setView("task");
-    setMobileNav(false);
-  };
 
   const saveCreativeSession = (job: CreativeJob, open: boolean) => {
     const existing = sessions.find(session => session.id === job.id);
@@ -1479,20 +1464,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
     );
   };
 
-  const [agentNavOpen, setAgentNavOpen] = useState(false);
   const [assetNavOpen, setAssetNavOpen] = useState(true);
-
-  const primaryNavItems: Array<{
-    key: NavView;
-    label: string;
-    icon: typeof DiamondPlus;
-    create?: boolean;
-  }> = [
-    { key: "task", label: "新建任务", icon: DiamondPlus, create: true },
-    { key: "overview", label: "工作台概览", icon: FolderOpen },
-    { key: "plugins", label: "能力市场", icon: Blocks },
-    { key: "schedule", label: "自动化", icon: AlarmClock },
-  ];
 
   const [feedbackRequest, setFeedbackRequest] = useState<{target:FeedbackTarget;messageId?:string;accountId:string;mode:"dislike"|"report"}|null>(null);
   const reportFeedback = (target:FeedbackTarget,messageId?:string,mode:"dislike"|"report"="report") => setFeedbackRequest({target,messageId,mode,accountId:currentUser?.id??"guest"});
@@ -1516,6 +1488,41 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
     toast.success("已创建分支对话");
   };
 
+  const createAgentGroupChat = (group: SessionAgentGroup<Session>) => {
+    if (group.creative) {
+      setCreationRequest({mode:group.sessions[0].creativeJob?.mode === "video" ? "video" : "image",id:Date.now()});
+      setView("create"); setMobileNav(false);
+      return;
+    }
+    const template = group.sessions[0];
+    const fresh: Session = {...defaultSession(),title:`${group.name} · ${t("新对话")}`,agentId:group.agentId,agentName:group.name,agentAvatar:template.agentAvatar,skillIds:[],mcpIds:[],mockShopIds:[]};
+    setSessions(previous => [fresh,...previous.filter(session => !isSessionDraft(session)).map(session => session.id === currentSession?.id ? {...session,draftInput:input} : session)]);
+    setCurrentSessionId(fresh.id); setInput(""); setView("task"); setMobileNav(false); setSessionMessage("");
+  };
+  const deleteAgentSessions = async (targets: Session[]) => {
+    if (sessionBusyId) throw new Error("请等待当前会话操作完成。");
+    const epoch = accountEpochRef.current;
+    setSessionBusyId("batch-delete");
+    try {
+      const { deleted, failed } = await deleteSessionBatch({
+        sessions:targets,
+        assertScope:() => { if (epoch !== accountEpochRef.current) throw new Error("账号已切换，请重新打开会话列表。"); },
+        deleteOne:async session => {
+          const latest = sessions.find(item => item.id === session.id);
+          if (!latest || latest.status !== "ready") throw new Error("会话正在运行或已不可用。");
+          if (authToken && !latest.demo && (latest.persisted || latest.messages.length)) await consoleApi(authToken,`sessions/${encodeURIComponent(latest.id)}`,"DELETE");
+        },
+        onDeleted:removed => {
+          rememberDeleted(removed);
+          setSessions(previous => previous.filter(session => !removed.includes(session.id)));
+        },
+      });
+      if (deleted.includes(selectedSessionId)) { setCurrentSessionId(""); setInput(""); setView("store"); }
+      if (deleted.length) toast.success(`已删除 ${deleted.length} 条会话。`);
+      return failed;
+    } finally { setSessionBusyId(""); }
+  };
+
   const draftAgentControl = currentSession && !hasConversation && <AgentPicker key={`${currentSession.id}:${currentUser?.id}`} token={authToken} id={currentSession.agentId ?? "main"} name={(currentSession.agentId ?? "main") === "main" ? "MoonClaw 助手" : currentSession.agentName} avatar={currentSession.agentAvatar} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} hasHistory={currentSession.messages.some(message => message.role === "user")} onSelect={selectChatAgent} onManage={() => { setCapabilityTab("agent"); setView("plugins"); }} />;
 
   return (
@@ -1528,72 +1535,20 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
         <p className="navGroupLabel">{t("工作空间")}</p>
 
         <nav className="primaryNav">
-          {([{ key: "create", label: "创作", icon: Palette }, { key: "store", label: "店铺经营", icon: Store }, { key: "explore", label: "探索", icon: Compass }] as const).map(({key, label, icon: Icon}) => <StudioButton key={key} aria-label={t(label)} title={t(label)} className={`navItem${(view === key) || (key === "store" && view === "task" && !currentSession?.creativeJob) ? " active" : ""}`} aria-current={(view === key) || (key === "store" && view === "task" && !currentSession?.creativeJob) ? "page" : undefined} onClick={() => { setView(key); setMobileNav(false); }}><span className="navIcon"><Icon size={18}/></span><span>{label}</span></StudioButton>)}
+          <StudioButton aria-label={t("新建任务")} title={t("新建任务")} className={`navItem${view === "store" || view === "create" ? " active" : ""}`} aria-current={view === "store" || view === "create" ? "page" : undefined} onClick={() => { setView("store"); setMobileNav(false); }}><span className="navIcon"><DiamondPlus size={18}/></span><span>{t("新建任务")}</span></StudioButton>
+          <CapabilityNav active={view === "plugins" || view === "explore"} value={view === "explore" ? "explore" : capabilityTab} onNavigate={tab => { if (tab === "explore") setView("explore"); else { if (tab) setCapabilityTab(tab); setView("plugins"); } setMobileNav(false); }}/>
+          <StudioButton aria-label={t("自动化")} title={t("自动化")} className={`navItem${view === "schedule" ? " active" : ""}`} aria-current={view === "schedule" ? "page" : undefined} onClick={() => { setView("schedule"); setMobileNav(false); }}><span className="navIcon"><AlarmClock size={18}/></span><span>{t("自动化")}</span></StudioButton>
           <StudioButton className={`navItem${["assets", "products", "knowledge"].includes(view) ? " agentNavCurrent" : ""}`} aria-label="资产" title="资产" aria-expanded={assetNavOpen} aria-controls="asset-secondary-nav" onClick={() => setAssetNavOpen(open => !open)}><span className="navIcon"><LibraryBig size={18}/></span><span>资产</span><ChevronRight size={14} style={{ marginLeft: "auto", transform: assetNavOpen ? "rotate(90deg)" : undefined }}/></StudioButton>
           <div id="asset-secondary-nav" className="agentSecondaryNav" hidden={!assetNavOpen}>
             {([{key: "assets", label: "素材库", icon: Images}, {key: "products", label: "采集箱", icon: Package}, {key: "knowledge", label: "知识库", icon: BookOpen}] as const).map(({key, label, icon: Icon}) => <StudioButton key={key} aria-label={t(label)} title={t(label)} className={`navItem${view === key ? " active" : ""}`} aria-current={view === key ? "page" : undefined} onClick={() => { setView(key); setMobileNav(false); }}><span className="navIcon"><Icon size={16}/></span><span>{label}</span></StudioButton>)}
-          </div>
-          <StudioButton aria-label="发布" title="发布" className={`navItem${view === "publish" ? " active" : ""}`} aria-current={view === "publish" ? "page" : undefined} onClick={() => {setView("publish");setMobileNav(false);}}><span className="navIcon"><Send size={18}/></span><span>发布</span></StudioButton>
-          <StudioButton className={`navItem${["task", "overview", "plugins", "schedule"].includes(view) ? " agentNavCurrent" : ""}`} aria-label="Agent" title="Agent" aria-expanded={agentNavOpen} aria-controls="agent-secondary-nav" onClick={() => setAgentNavOpen(open => !open)}><span className="navIcon"><Bot size={18}/></span><span>Agent</span><ChevronRight size={14} style={{ marginLeft: "auto", transform: agentNavOpen ? "rotate(90deg)" : undefined }}/></StudioButton>
-          <div id="agent-secondary-nav" className="agentSecondaryNav" hidden={!agentNavOpen}>
-          {primaryNavItems.map((item, index) => {
-            const Icon = item.icon;
-
-            if (item.key === "plugins") return <CapabilityNav key={item.key}
-              active={view === "plugins"} value={capabilityTab}
-              onNavigate={tab => { if (tab) setCapabilityTab(tab); setView("plugins"); setMobileNav(false); }} />;
-
-            return (
-              <StudioButton
-                key={`${item.label}-${index}`}
-                aria-label={t(item.label)} title={t(item.label)}
-                className={
-                  (!item.create && item.key === view)
-                    ? "navItem active"
-                    : "navItem"
-                }
-                onClick={() => { if (item.create) createTask(); else setView(item.key); setMobileNav(false); }}
-              >
-                <span className="navIcon">
-                  <Icon />
-                </span>
-                <span>{t(item.label)}</span>
-              </StudioButton>
-            );
-          })}
           </div>
         </nav>
 
         <StudioButton className={sidebarStyles.railSearch} aria-label={t("搜索任务")} title={t("搜索任务")} onClick={() => { setSessionSearch(""); setShowTaskSearch(true); }}><Search size={18}/></StudioButton>
         <section className="sessionPane"><div className="paneTitle"><span>{t("任务")}</span><StudioButton aria-label={t("搜索任务")} onClick={()=>{setSessionSearch("");setShowTaskSearch(true);}}><Search size={16}/></StudioButton></div>
 
-          <div className="sessionList" onScroll={event => {
-            const root = event.currentTarget;
-            const downward = root.scrollTop > sessionScrollTop.current;
-            sessionScrollTop.current = root.scrollTop;
-            if (!downward) return;
-            const viewport = root.getBoundingClientRect();
-            for (const group of sessionGroups) {
-              const page = sessionPages[group];
-              const marker = root.querySelector(`[data-session-more="${group}"]`);
-              if (page.expanded && (page.hasMore || filteredSessions.filter(session => (session.sourceKind === "schedule") === (group === "automation")).length > page.limit) && !page.loading && !page.error && marker) {
-                const bounds = marker.getBoundingClientRect();
-                if (bounds.top <= viewport.bottom + 40 && bounds.bottom >= viewport.top) {
-                  const count = filteredSessions.filter(session => (session.sourceKind === "schedule") === (group === "automation")).slice(0, page.limit).length;
-                  void loadSessionPage(group, count);
-                }
-              }
-            }
-          }}>{sessionGroups.map(group => {
-            const page = sessionPages[group];
-            const items = filteredSessions.filter(session => (session.sourceKind === "schedule") === (group === "automation"));
-            if (group === "automation" && items.length === 0 && !page.hasMore) return null;
-            const visible = items.slice(0, page.limit);
-            const more = page.hasMore || items.length > page.limit;
-            return <section key={group} className="sessionGroup" aria-busy={page.loading} aria-label={t(group === "automation" ? "自动化任务" : "最近任务")}>
-              {group==="automation"&&<h3 className="sessionGroupTitle">{t("自动化")}</h3>}
-              <div id={`session-group-${group}`}>
-              {visible.map(session => <div key={session.id} className={`sessionItem ${session.id === selectedSessionId && view === "task" ? "selected" : ""}`}>
+          <div className="sessionList">
+            <AgentSessionList key={currentUser?.id ?? "guest"} accountId={currentUser?.id ?? "guest"} sessions={filteredSessions} busy={!!sessionBusyId} onCreate={createAgentGroupChat} onDelete={deleteAgentSessions} renderSession={session => <div key={session.id} className={`sessionItem ${session.id === selectedSessionId && view === "task" ? "selected" : ""}`}>
             <Hint content={session.title}><StudioButton className="sessionOpen"  onClick={() => { if (currentSession) updateSession(currentSession.id, item => ({ ...item, draftInput: input })); if (session.summaryOnly) { void openSession(session.id); } else { setCurrentSessionId(session.id); setInput(session.draftInput ?? ""); setView("task"); setMobileNav(false); } }}>{session.pinned ? <Pin size={12} className="sessionPin" aria-label={t("已置顶")} /> : <span className="sessionDot" />}<strong>{session.title}</strong>{session.status !== "ready" && <em>{session.status === "waiting_approval" ? t("待确认") : t("运行中")}</em>}</StudioButton></Hint>
             <DropdownMenu><DropdownMenuTrigger asChild><StudioButton type="button" className="sessionMenuTrigger" aria-label={`${t("管理会话")}：${session.title}`} disabled={sessionBusyId === session.id}><MoreHorizontal size={16} /></StudioButton></DropdownMenuTrigger><DropdownMenuContent data-ui-popup="menu" className="xixiDropdownPopup" align="start" side="right" sideOffset={8}>
               <DropdownMenuItem onSelect={() => void toggleSessionPin(session)} disabled={!!sessionBusyId}>{session.pinned ? <PinOff /> : <Pin />}{t(session.pinned ? "取消置顶" : "置顶会话")}</DropdownMenuItem>
@@ -1601,44 +1556,36 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
               <DropdownMenuItem onSelect={() => void reportSession(session)}><Flag />{t("问题反馈")}</DropdownMenuItem>
               <DropdownMenuItem className="sessionDeleteItem" onSelect={() => prepareSessionAction(session, "delete")} disabled={session.status !== "ready" || !!sessionBusyId}><Trash2 />{t("删除会话")}</DropdownMenuItem>
             </DropdownMenuContent></DropdownMenu>
-          </div>)}
-              {(more || page.loading || page.error) && <StudioButton type="button" data-session-more={group} className="sessionLoadMore" disabled={page.loading} onClick={() => {
-                if (page.error && !visible.length) refreshSessionPages();
-                else void loadSessionPage(group, visible.length);
-              }}>{t(page.loading ? "加载中…" : page.error ? "重新加载" : "加载更多任务")}</StudioButton>}
-              </div>
-            </section>;
-          })}</div>
+          </div>} />
+            {sessionGroups.map(group => {
+              const page = sessionPages[group];
+              if (!page.hasMore && !page.loading && !page.error) return null;
+              return <StudioButton key={group} type="button" className="sessionLoadMore" disabled={page.loading || !!sessionBusyId} onClick={() => {
+                if (page.error) refreshSessionPages();
+                else void loadSessionPage(group, page.limit);
+              }}>{t(page.loading ? "加载中…" : page.error ? "重新加载" : group === "automation" ? "加载更多自动化会话" : "加载更多会话")}</StudioButton>;
+            })}
+          </div>
         </section>
 
 
         <div className={sidebarStyles.profileFooter}>
-        <StudioButton
-          className={view === "settings" ? "profile active" : "profile"}
-          aria-label={currentUser ? currentUser.username : t("登录你的工作空间")}
-          title={currentUser ? currentUser.username : t("登录你的工作空间")}
-          onClick={() => {
-            if (!currentUser) {
-              setShowAuthModal(true);
-              return;
-            }
-            setSettingsTab("profile");
-            setView("settings");
-          }}
-        >
-          <span className="navIcon">
-            <SquareUser />
-          </span>
-          <strong>{currentUser ? currentUser.username : t("登录你的工作空间")}</strong>
-          <span className={t(`serviceBadge profileService ${serviceStatus === "服务在线" ? "online" : ""}`)}><i />{t(serviceStatus)}</span>
-        </StudioButton>
+        {currentUser ? <AccountMenu key={currentUser.id} userId={currentUser.id} onOverview={() => { setView("overview"); setMobileNav(false); }} onSettings={() => { setSettingsTab("profile"); setView("settings"); setMobileNav(false); }}>
+          <StudioButton className={view === "settings" ? "profile active" : "profile"} aria-label={`${currentUser.username}，账户菜单`} title={currentUser.username}>
+            <span className="navIcon"><SquareUser /></span>
+            <strong>{currentUser.username}</strong>
+            <span className={`serviceBadge profileService ${serviceStatus === "服务在线" ? "online" : ""}`}><i />{t(serviceStatus)}</span>
+          </StudioButton>
+        </AccountMenu> : <StudioButton className="profile" aria-label={t("登录你的工作空间")} title={t("登录你的工作空间")} onClick={() => setShowAuthModal(true)}>
+          <span className="navIcon"><SquareUser /></span><strong>{t("登录你的工作空间")}</strong>
+        </StudioButton>}
         <NotificationInbox key={currentUser?.id ?? "guest"} userId={currentUser?.id ?? "guest"} userName={currentUser?.username ?? "访客"} joinedAt={currentUser?.created_at ? Date.parse(currentUser.created_at) : undefined} />
         </div>
       </aside>
 
       <section className="workspace figmaWorkspace">
-        <div hidden={view !== "store"} className="storeEntryHost" style={{ height: "100%", minHeight: 0, minWidth: 0 }}><StoreEntry key={currentUser?.id??"guest"} embedded onConversation={prompt=>{const fresh={...defaultSession(),agentId:"main",agentName:"MoonClaw 助手",title:prompt,messages:[{id:createId("msg"),role:"user" as Role,content:prompt,createdAt:new Date().toISOString()}]};setSessions(previous=>[fresh,...previous.filter(session=>!isSessionDraft(session))]);setCurrentSessionId(fresh.id);setInput("");setView("task");}} onCreate={()=>{setCreationRequest({mode:"image",id:Date.now()});setView("create");}} onSend={sendStoreTask} token={authToken} accountId={currentUser?.id ?? "guest"} /></div>
-        <div hidden={view !== "create" && view !== "explore" && view !== "assets" && view !== "products" && view !== "publish" && !(view === "task" && currentSession?.creativeJob)} className="creativeStudioHost"><CreativeStudio creationRequest={creationRequest} token={authToken} claimShopMocks={claimShopMocks || mockAuth} onPublishToStore={openProductPublication} view={view === "task" && currentSession?.creativeJob ? "conversation" : view === "explore" || view === "assets" || view === "products" || view === "publish" ? view : "create"} onNavigate={setView} conversation={currentSession?.creativeJob} onSession={saveCreativeSession} conversationHeader={currentSession?.creativeJob ? <ConversationHeader key={currentSession.id} title={currentSession.title} agentName="创作助手" disabled={!!sessionBusyId} navigation={<StudioButton className="mobileMenu" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>} fileToggle={null} onRename={title => editSession({target:currentSession,kind:"rename",title})} onExport={() => downloadFile(`${currentSession.title}.md`, currentSession.messages.map(message => `## ${message.role === "user" ? t("你") : "创作助手"}\n\n${message.content}`).join("\n\n"))} /> : undefined} /></div>
+        <div hidden={view !== "store"} className="storeEntryHost" style={{ height: "100%", minHeight: 0, minWidth: 0 }}><StoreEntry key={currentUser?.id??"guest"} embedded taskTabs={<TaskModeTabs value="store" onChange={mode => { if (mode === "store") return; setCreationRequest({mode, id:Date.now()}); setView("create"); }}/>} modelControl={<ModelPicker value={selectedModel?.id ?? ""} onValueChange={value => void setDefaultModel(value)} disabled={!currentUser || modelSettings.length === 0} aria-label={t("选择默认模型")} placeholder={selectedModel ? selectedModelLabel : t(selectedModelLabel)} models={modelSettings.map(model => ({ id:model.id, name:model.displayName || model.modelName, provider:model.provider, modelName:model.modelName, isDefault:model.isDefault, keywords:[model.modelName, model.provider] }))}/>} onConversation={prompt=>{const fresh={...defaultSession(),agentId:"main",agentName:"MoonClaw 助手",title:prompt,messages:[{id:createId("msg"),role:"user" as Role,content:prompt,createdAt:new Date().toISOString()}]};setSessions(previous=>[fresh,...previous.filter(session=>!isSessionDraft(session))]);setCurrentSessionId(fresh.id);setInput("");setView("task");}} onCreate={()=>{setCreationRequest({mode:"image",id:Date.now()});setView("create");}} onSend={sendStoreTask} token={authToken} accountId={currentUser?.id ?? "guest"} /></div>
+        <div hidden={view !== "create" && view !== "explore" && view !== "assets" && view !== "products" && !(view === "task" && currentSession?.creativeJob)} className="creativeStudioHost"><CreativeStudio onStore={() => setView("store")} creationRequest={creationRequest} token={authToken} claimShopMocks={claimShopMocks || mockAuth} onPublishToStore={openProductPublication} view={view === "task" && currentSession?.creativeJob ? "conversation" : view === "explore" || view === "assets" || view === "products" ? view : "create"} onNavigate={setView} conversation={currentSession?.creativeJob} onSession={saveCreativeSession} conversationHeader={currentSession?.creativeJob ? <ConversationHeader key={currentSession.id} title={currentSession.title} agentName="创作助手" disabled={!!sessionBusyId} navigation={<StudioButton className="mobileMenu" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>} fileToggle={null} onRename={title => editSession({target:currentSession,kind:"rename",title})} onExport={() => downloadFile(`${currentSession.title}.md`, currentSession.messages.map(message => `## ${message.role === "user" ? t("你") : "创作助手"}\n\n${message.content}`).join("\n\n"))} /> : undefined} /></div>
         {view !== "task" && <StudioButton className="mobileMenu scheduleMobileNav" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>}
 
         {view === "task" && currentSession && !currentSession.creativeJob && (

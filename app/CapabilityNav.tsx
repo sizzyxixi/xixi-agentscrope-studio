@@ -2,13 +2,16 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { StudioButton } from "./StudioControls";
-import { Blocks, Bot, Check, ChevronRight, GitBranch, Plug, Zap } from "lucide-react";
+import { Blocks, Compass, Bot, Check, ChevronRight, GitBranch, Plug, Zap } from "lucide-react";
 import { Popover } from "@heroui/react";
 import { usePreferences } from "@/components/PreferencesProvider";
 import type { CapabilityTab } from "./StudioConsole";
 import s from "./capability-nav.module.css";
 
+type MarketTab = CapabilityTab | "explore";
+
 const tabs = [
+  { key: "explore", label: "探索", icon: Compass },
   { key: "agent", label: "智能体", icon: Bot },
   { key: "skill", label: "技能", icon: Zap },
   { key: "workflow", label: "工作流", icon: GitBranch },
@@ -17,8 +20,8 @@ const tabs = [
 
 export function CapabilityNav({ active, value, onNavigate }: {
   active: boolean;
-  value: CapabilityTab;
-  onNavigate: (tab?: CapabilityTab) => void;
+  value: MarketTab;
+  onNavigate: (tab?: MarketTab) => void;
 }) {
   const { t } = usePreferences();
   const [open, setOpen] = useState(false);

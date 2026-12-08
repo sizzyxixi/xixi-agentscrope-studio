@@ -498,3 +498,8 @@
 :global(html[data-theme="dark"]) .workspace{--accentText:#d2c1ff;--accentSoft:#352d44}
 :global(html[data-theme="dark"]) .assetMoreTrigger{background:var(--surface);color:var(--ink);border-color:var(--line)}
 :global(html[data-theme="dark"]) .workspace[data-view="explore"]{background:var(--page)}
+
+/* Keep the task header and composer aligned across all three task modes. */
+.workspace[data-view="create"] > .content { max-width: 988px; padding: 136px 40px 80px; }
+@media (max-width: 1150px) { .workspace[data-view="create"] > .content { max-width: 972px; padding: 110px 32px 60px; } }
+@media (max-width: 500px) { .workspace[data-view="create"] > .content { padding: 76px 20px 40px; } }

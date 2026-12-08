@@ -2,10 +2,12 @@
 import { randomId } from '../../lib/browser-id';
 
 import Image from "next/image";
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
-import { Check, Compass, ChevronRight, Send, FileText, Paperclip, Plus, Sparkles, Store, X } from "lucide-react";
+import { TaskEntryHeader } from "../TaskEntryHeader";
+import { useEffect, useRef, useState, type ReactNode, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
+import { Compass, ChevronRight, Send, FileText, Paperclip, Plus, Sparkles, Store, X } from "lucide-react";
 import type { AgentProfile } from "../AgentEditor";
 import { TargetShopPicker, type TargetShop } from "./TargetShopPicker";
+import { StoreAgentPicker } from "./StoreAgentPicker";
 import marketPreview from "./market-preview.json";
 import {NewUserGuideDialog} from "./NewUserGuideDialog";
 import {GuideHomeRecommendations} from "../GuideHomeRecommendations";
@@ -39,12 +41,6 @@ const promptGroups = [
 ] as const;
 type PromptGroup = typeof promptGroups[number]["id"];
 
-function agentLabel(agent: Agent) {
-  if (agent.id === "main") return { name: "MoonClaw", role: "助手" };
-  const name = agent.id === "official-amazon" ? "Amazon" : agent.name.split(" ")[0];
-  return { name: /^temu$/i.test(name) ? "TEMU" : name, role: /半托/.test(agent.name) ? "半托管店铺运营" : /跨境/.test(agent.name) ? "跨境店铺运营" : "店铺运营" };
-}
-
 function Artwork({ agent }: { agent: Agent }) {
   const [failed, setFailed] = useState(false);
   const src = agent.id === "main" ? "/store/moonclaw.png" : agent.config.avatar;
@@ -55,7 +51,7 @@ function Artwork({ agent }: { agent: Agent }) {
   </span>;
 }
 
-export default function StoreEntry({ embedded = false, token = "", accountId = "guest", onSend, publicationContext, onConversation,onCreate }: { embedded?: boolean; token?: string; accountId?: string; onSend?:(task:StoreTask)=>Promise<void>; publicationContext?: ProductPublicationContext;onConversation?:(prompt:string)=>void;onCreate?:()=>void }) {
+export default function StoreEntry({ embedded = false, token = "", accountId = "guest", onSend, publicationContext, onConversation,onCreate,taskTabs,modelControl }: { embedded?: boolean; taskTabs?: ReactNode; modelControl?: ReactNode; token?: string; accountId?: string; onSend?:(task:StoreTask)=>Promise<void>; publicationContext?: ProductPublicationContext;onConversation?:(prompt:string)=>void;onCreate?:()=>void }) {
   const [guideOpen,setGuideOpen]=useState(false);
   const [homeState,setHomeState]=useState<StoreHomeState|null>(null);
   const [homeRevision,setHomeRevision]=useState(0);
@@ -91,9 +87,6 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
   const [promptGroup, setPromptGroup] = useState<PromptGroup>("selection");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const cardRowRef = useRef<HTMLDivElement>(null);
-  const cardPositions = useRef<Map<string, DOMRect> | null>(null);
-  const reorderAnimations = useRef<Animation[]>([]);
   const sendingRef = useRef(false);
   const dragDepth = useRef(0);
   const contextAgentId = publicationContext ? publicationAgentId(publicationContext.shop.platform) : '';
@@ -133,49 +126,9 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
     if (element) { element.style.height = "auto"; element.style.height = `${Math.min(Math.max(element.scrollHeight, 96), 300)}px`; }
   }, [text]);
 
-  useLayoutEffect(() => {
-    const row = cardRowRef.current;
-    const previous = cardPositions.current;
-    cardPositions.current = null;
-    if (!row || !previous) return;
-
-    // Measure the new order after removing any interrupted animation transforms.
-    reorderAnimations.current.forEach(animation => animation.cancel());
-    row.scrollTo({ left: 0, behavior: "instant" });
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      delete row.dataset.reordering;
-      return;
-    }
-
-    const animations = Array.from(row.querySelectorAll<HTMLButtonElement>("[data-agent-id]")).flatMap(card => {
-      const before = previous.get(card.dataset.agentId!);
-      if (!before) return [];
-      const after = card.getBoundingClientRect();
-      const deltaX = before.left - after.left;
-      const deltaY = before.top - after.top;
-      if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return [];
-      return [card.animate([
-        { transform: `translate(${deltaX}px, ${deltaY}px)` },
-        { transform: "translate(0, 0)" },
-      ], { duration: 460, easing: "cubic-bezier(.22, 1, .36, 1)" })];
-    });
-    reorderAnimations.current = animations;
-    void Promise.all(animations.map(animation => animation.finished.catch(() => {}))).then(() => {
-      if (reorderAnimations.current !== animations) return;
-      delete row.dataset.reordering;
-      reorderAnimations.current = [];
-    });
-    return () => animations.forEach(animation => animation.cancel());
-  }, [current?.id]);
-
   function choose(agent: Agent) {
+    if (sendingRef.current || !agent.enabled || (attachedPublication && agent.id !== current?.id)) return;
     if (agent.id !== current?.id) {
-      const row = cardRowRef.current;
-      if (row) {
-        // Capture visible positions so quick successive selections remain smooth.
-        cardPositions.current = new Map(Array.from(row.querySelectorAll<HTMLButtonElement>("[data-agent-id]"), card => [card.dataset.agentId!, card.getBoundingClientRect()]));
-        row.dataset.reordering = "true";
-      }
       setTarget(null);
       setAttachedPublication(undefined);
     }
@@ -225,17 +178,6 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
     const rank = (id: string) => { const index = agentOrder.indexOf(id); return index < 0 ? agentOrder.length : index; };
     return rank(a.id) - rank(b.id);
   });
-  const orderedAgents = current ? [current, ...baseAgents.filter(agent => agent.id !== current.id)] : baseAgents;
-
-  function agentCard(agent: Agent) {
-    const selected = current?.id === agent.id;
-    const label = agentLabel(agent);
-    return <button key={agent.id} type="button" data-agent-id={agent.id} className={`${s.agentCard} ${selected ? s.selected : ""}`} aria-label={agent.name} aria-pressed={selected} disabled={sending || (!!attachedPublication && !selected)} onClick={() => choose(agent)} title={agent.config.description}>
-      <Artwork agent={agent} />
-      <span className={s.cardName}>{label.name}</span><span className={s.cardRole}>{label.role}</span>
-      {selected && <span className={s.selectedBadge} aria-label="已选择"><Check size={10} strokeWidth={2} /></span>}
-    </button>;
-  }
 
   return <div className={`${s.page}${embedded ? ` ${s.embedded}` : ""}`}>
     {!attachedPublication&&<div className={s.homeActions}><button type="button" className={s.guideTrigger} onClick={()=>setGuideOpen(true)}><Compass size={15}/>新用户指引</button><div className={s.homeStates} role="group" aria-label="首页展示状态"><span>首页状态</span>{([{id:'unopened',label:'未开店'},{id:'opened',label:'已开店'},{id:'connected',label:'已连接店铺'}] as const).map(state=><button type="button" key={state.id} aria-pressed={displayState===state.id} disabled={sending} onClick={()=>{setHomeState(state.id);setHomeRevision(value=>value+1);setSelectedId('main');setTarget(null);setText('');setPromptSlots([]);setError('');}}>{state.label}</button>)}</div></div>}
@@ -247,18 +189,7 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
     }}/>}
     <main className={s.main}>
       <section className={s.workspace} aria-label="创建店铺经营任务">
-        <div className={s.agentStage}>
-          <div className={s.greeting}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className={s.mascot} src="/store/mascot.png" alt="" />
-            <h1>你好，<br />需要我帮你做什么</h1>
-          </div>
-          <div className={s.agentPicker}>
-            <div ref={cardRowRef} className={s.cardRow} aria-label="选择经营智能体，可横向滚动">{orderedAgents.map(agentCard)}</div>
-            <button type="button" className={s.nextAgents} aria-label="查看更多智能体" onClick={() => cardRowRef.current?.scrollBy({ left: 208, behavior: "smooth" })}><ChevronRight size={17} /></button>
-          </div>
-        </div>
-
+        <TaskEntryHeader>{taskTabs}</TaskEntryHeader>
         <form className={`${s.composer} ${dragging ? s.dragging : ""}`} onSubmit={event => { event.preventDefault(); submit(); }} onDragEnter={event => { event.preventDefault(); dragDepth.current++; setDragging(true); }} onDragOver={event => event.preventDefault()} onDragLeave={() => { if (--dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } }} onDrop={onDrop} aria-busy={sending}>
           <label className={s.srOnly} htmlFor="store-task">描述你的店铺经营任务</label>
           <div className={s.promptEditor}>{promptSlots.length>0&&<div ref={highlightsRef} className={s.promptHighlights} aria-hidden="true">{guidePromptParts(text,promptSlots).map((part,index)=>part.slot?<mark key={index}>{part.text}</mark>:part.text)}{'\n'}</div>}
@@ -273,8 +204,8 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
           </section>}
           {files.length > 0 && <div className={s.attachments}>{files.map(item => <div key={item.id} className={s.file}><span className={s.fileIcon}><FileText size={19} /></span><span><strong title={item.file.name}>{item.file.name}</strong><small>{item.file.size < 1024 * 1024 ? `${Math.max(1, Math.round(item.file.size / 1024))} KB` : `${(item.file.size / 1024 / 1024).toFixed(1)} MB`} · 已添加</small></span><button type="button" aria-label={`移除附件 ${item.file.name}`} disabled={sending} onClick={() => setFiles(previous => previous.filter(file => file.id !== item.id))}><X size={13} /></button></div>)}</div>}
           <div className={s.tools}>
-            <div className={s.leftTools}><button type="button" className={s.add} aria-label="添加附件" title="添加附件，也可拖入文件" onClick={() => fileRef.current?.click()} disabled={sending}><Plus size={22} strokeWidth={1.6} /></button><input ref={fileRef} type="file" multiple hidden onChange={onFileChange} />{attachedPublication ? <span className={s.listingShop}><Store size={15}/>{attachedPublication.shop.name} · {attachedPublication.shop.site}</span> : current && <TargetShopPicker key={`${accountId}:${current.id}`} agentId={current.id} agentName={current.name} value={target?.agentId === current.id && target.accountId === accountId ? target.shop : null} disabled={sending} onChange={shop => { setTarget({ agentId: current.id, accountId, shop }); }} />}</div>
-            <div className={s.rightTools}><button type="button" onClick={submit} className={s.send} aria-label="发送任务" disabled={(!text.trim() && !files.length) || sending || !current}>{sending ? <span className={s.spinner} /> : <Send size={16} fill="currentColor" strokeWidth={1.5} />}</button></div>
+            <div className={s.leftTools}><button type="button" className={s.add} aria-label="添加附件" title="添加附件，也可拖入文件" onClick={() => fileRef.current?.click()} disabled={sending}><Plus size={22} strokeWidth={1.6} /></button><input ref={fileRef} type="file" multiple hidden onChange={onFileChange} /><StoreAgentPicker agents={baseAgents} value={current?.id} disabled={sending || !!attachedPublication} onChange={choose}/>{attachedPublication ? <span className={s.listingShop}><Store size={15}/>{attachedPublication.shop.name} · {attachedPublication.shop.site}</span> : current && <TargetShopPicker key={`${accountId}:${current.id}`} agentId={current.id} agentName={current.name} value={target?.agentId === current.id && target.accountId === accountId ? target.shop : null} disabled={sending} onChange={shop => { setTarget({ agentId: current.id, accountId, shop }); }} />}</div>
+            <div className={s.rightTools}>{modelControl}<button type="button" onClick={submit} className={s.send} aria-label="发送任务" disabled={(!text.trim() && !files.length) || sending || !current}>{sending ? <span className={s.spinner} /> : <Send size={16} fill="currentColor" strokeWidth={1.5} />}</button></div>
           </div>
           {dragging && <div className={s.dropOverlay}><Paperclip size={25} /><strong>松开，添加经营资料</strong></div>}
         </form>

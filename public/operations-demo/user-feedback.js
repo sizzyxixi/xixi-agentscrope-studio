@@ -37,7 +37,7 @@ function feedbackRecords() {
       description: negative ? descriptions[i % descriptions.length] : '', agent: agents[i % agents.length],
       model: model.name, modelVersion: model.versions[i % model.versions.length],
       session: `session_demo_${String(8001 + i)}`, message: `msg_demo_${String(9001 + i)}`,
-      trace: `trace_demo_${String(10001 + i)}`, observation: `obs_demo_${String(20001 + i)}`,
+      trace: `trace_demo_${String(10001 + i)}`, langfuse_trace_link: '', observation: `obs_demo_${String(20001 + i)}`,
       clientVersion: ['1.0.0', '1.1.0', '1.2.0'][i % 3], status: i % 7 === 3 ? 'cancelled' : 'valid',
       source: i % 2 === 0 ? 'web' : 'desktop', remark: '',
       created, updated: created + (i % 7 === 3 ? 60000 : 0),
@@ -92,14 +92,23 @@ function feedbackCounts(records) {
   }, { like: 0, dislike: 0 });
 }
 
+function feedbackTraceUrl(record) {
+  if (typeof record.langfuse_trace_link !== 'string') return '';
+  const value = record.langfuse_trace_link.trim();
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? value : '';
+  } catch { return ''; }
+}
+
 function createFeedbackExport(records, filters) {
   const filtered = filterFeedback(records, filters);
   if (!filtered.length) return null;
-  const header = ['反馈 ID', '用户', '反馈类型', '点踩原因', '问题描述', '智能体', '模型名称', '会话 ID', '消息 ID', 'Langfuse Trace ID', 'Observation ID', '版本', '反馈状态', '来源', '日志', '跟进备注', '最近更新时间'];
+  const header = ['反馈 ID', '用户', '反馈类型', '点踩原因', '问题描述', '智能体', '模型名称', '会话 ID', '消息 ID', 'Langfuse Trace ID', 'Langfuse Trace Link', 'Observation ID', '版本', '反馈状态', '来源', '日志', '跟进备注', '最近更新时间'];
   const rows = filtered.map(record => [
     record.id, record.user, record.type === 'like' ? '点赞' : '点踩', record.reasons.join('、'),
     record.description, record.agent, record.model, record.session, record.message,
-    record.trace, record.observation, record.clientVersion,
+    record.trace, feedbackTraceUrl(record), record.observation, record.clientVersion,
     record.status === 'valid' ? '有效' : '已取消', record.source === 'web' ? 'WEB端' : '桌面端',
     record.log_url || `${record.id}.log（演示日志）`, record.remark, feedbackTime(record.updated),
   ]);
@@ -159,13 +168,14 @@ function feedbackListing() {
       <div class="feedback-filter-actions"><button class="btn primary" type="submit">${ico('search')}查询</button><button class="btn" type="button" data-act="feedback-reset">重置</button></div>
     </form>
     <div class="table-card feedback-card"><div class="feedback-table-heading"><strong>反馈列表 <span class="feedback-vote-counts" role="status">点赞：${counts.like}，点踩：${counts.dislike}</span></strong><div class="feedback-table-actions"><button class="btn" data-act="feedback-export" title="导出当前筛选条件下的全部反馈" ${filtered.length ? '' : 'disabled'}>导出</button><button class="btn" data-act="feedback-refresh">${ico('refresh')}刷新</button></div></div>
-      <div class="card"><div class="tablewrap feedback-tablewrap" tabindex="0" aria-label="用户反馈列表，可横向滚动查看全部字段"><table class="feedback-table"><caption class="feedback-sr-only">用户反馈列表，按最近更新时间降序排列</caption><thead><tr>${['反馈 ID', '用户', '反馈类型', '点踩原因', '问题描述', '智能体', '模型名称', '会话 ID', '消息 ID', 'Langfuse Trace ID', 'Observation ID', '版本', '反馈状态', '来源', '日志', '跟进备注', '最近更新时间', '操作'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
-        <tbody>${filtered.slice((feedbackPage - 1) * feedbackPageSize, feedbackPage * feedbackPageSize).map(feedbackRow).join('') || '<tr><td colspan="18" class="emptyrow"><strong>暂无匹配的反馈</strong><p class="muted">请调整筛选条件，或点击重置查看近期反馈。</p><button class="btn" data-act="feedback-reset">重置筛选</button></td></tr>'}</tbody></table></div>
+      <div class="card"><div class="tablewrap feedback-tablewrap" tabindex="0" aria-label="用户反馈列表，可横向滚动查看全部字段"><table class="feedback-table"><caption class="feedback-sr-only">用户反馈列表，按最近更新时间降序排列</caption><thead><tr>${['反馈 ID', '用户', '反馈类型', '点踩原因', '问题描述', '智能体', '模型名称', '会话 ID', '消息 ID', 'Langfuse Trace ID', 'Langfuse Trace Link', 'Observation ID', '版本', '反馈状态', '来源', '日志', '跟进备注', '最近更新时间', '操作'].map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+        <tbody>${filtered.slice((feedbackPage - 1) * feedbackPageSize, feedbackPage * feedbackPageSize).map(feedbackRow).join('') || '<tr><td colspan="19" class="emptyrow"><strong>暂无匹配的反馈</strong><p class="muted">请调整筛选条件，或点击重置查看近期反馈。</p><button class="btn" data-act="feedback-reset">重置筛选</button></td></tr>'}</tbody></table></div>
       <div class="tablefoot feedback-pagination"><div><span role="status">共 ${filtered.length} 条</span><button class="btn" data-act="feedback-prev" aria-label="上一页" ${feedbackPage === 1 ? 'disabled' : ''}>‹</button><span class="pagepill">${feedbackPage}</span><span>/ ${pages}</span><button class="btn" data-act="feedback-next" aria-label="下一页" data-pages="${pages}" ${feedbackPage === pages ? 'disabled' : ''}>›</button>${feedbackSelectControl('pageSize', '每页条数', [10, 20, 50].map(size => [String(size), `${size} 条/页`]), String(feedbackPageSize), 'feedback-page-size')}<label>跳至 <input id="feedback-jump" type="number" min="1" max="${pages}" value="${feedbackPage}" aria-label="跳转页码"> 页</label></div></div></div>
     </div></section>`;
 }
 
 function feedbackRow(record) {
+  const traceLink = feedbackTraceUrl(record);
   return `<tr><td class="feedback-mono">${esc(record.id)}</td><td><span title="${esc(record.email)}">${esc(record.user)}</span></td>
     <td><span class="tag ${record.type === 'like' ? 'green' : 'orange'}">${ico(record.type)}${record.type === 'like' ? '点赞' : '点踩'}</span></td>
     <td class="feedback-reasons">${record.reasons.map(reason => `<span class="tag">${esc(reason)}</span>`).join('') || '—'}</td>
@@ -173,6 +183,7 @@ function feedbackRow(record) {
     <td>${esc(record.model)}</td>
     <td class="feedback-mono">${esc(record.session)}</td><td class="feedback-mono">${esc(record.message)}</td>
     <td><a class="link feedback-mono" href="#feedback-trace/${esc(record.trace)}" data-act="feedback-trace" data-id="${esc(record.id)}">${esc(record.trace)} ↗</a></td>
+    <td>${traceLink ? `<a class="link" href="${esc(traceLink)}" title="${esc(traceLink)}" target="_blank" rel="noopener noreferrer">查看调用链路 ↗</a>` : '-'}</td>
     <td><a class="link feedback-mono" href="#feedback-observation/${esc(record.observation)}" data-act="feedback-observation" data-id="${esc(record.id)}">${esc(record.observation)} ↗</a></td>
     <td>${esc(record.clientVersion)}</td><td><span class="tag ${record.status === 'valid' ? 'green' : ''}">${record.status === 'valid' ? '有效' : '已取消'}</span></td><td>${record.source === 'web' ? 'WEB端' : '桌面端'}</td>
     <td><a class="link" href="#feedback-log/${esc(record.id)}" data-act="feedback-log" data-id="${esc(record.id)}">下载日志</a></td><td><div class="feedback-description" title="${esc(record.remark || '')}">${esc(record.remark) || '—'}</div></td><td>${feedbackTime(record.updated)}</td><td><button class="link" data-act="feedback-remark" data-id="${esc(record.id)}">备注</button></td></tr>`;
@@ -186,7 +197,7 @@ function feedbackTrace(record, observationOnly) {
 }
 
 function feedbackLog(record) {
-  return ['# MoonClaw 用户反馈演示日志', `feedback_id=${record.id}`, `user_id=${record.user}`, `agent=${record.agent}`, `model=${record.model}`, `model_version=${record.modelVersion}`, `session_id=${record.session}`, `message_id=${record.message}`, `trace_id=${record.trace}`, `observation_id=${record.observation}`, `feedback_type=${record.type}`, `reasons=${record.reasons.join(',')}`, `description=${record.description}`, `status=${record.status}`, `source=${record.source}`, `client_version=${record.clientVersion}`, `created_at=${feedbackTime(record.created)}`, `updated_at=${feedbackTime(record.updated)}`].join('\n') + '\n';
+  return ['# MoonClaw 用户反馈演示日志', `feedback_id=${record.id}`, `user_id=${record.user}`, `agent=${record.agent}`, `model=${record.model}`, `model_version=${record.modelVersion}`, `session_id=${record.session}`, `message_id=${record.message}`, `trace_id=${record.trace}`, `langfuse_trace_link=${feedbackTraceUrl(record)}`, `observation_id=${record.observation}`, `feedback_type=${record.type}`, `reasons=${record.reasons.join(',')}`, `description=${record.description}`, `status=${record.status}`, `source=${record.source}`, `client_version=${record.clientVersion}`, `created_at=${feedbackTime(record.created)}`, `updated_at=${feedbackTime(record.updated)}`].join('\n') + '\n';
 }
 
 function downloadFeedbackLog(record) {

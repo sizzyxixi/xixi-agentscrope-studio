@@ -21,6 +21,7 @@ const eslintConfig = defineConfig([
     "worker-configuration.d.ts",
     "public/pdfjs/**",
     "public/agentscope-admin/**",
+    "public/operations-demo/ui/**",
     "vendor/agentscope-web-ui/**",
     ".venv-agentscope-v2/**",
     ".local-tools/**",
