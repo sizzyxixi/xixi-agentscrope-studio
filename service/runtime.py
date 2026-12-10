@@ -212,6 +212,7 @@ class AgentScopeRuntime:
                     "source_kind": session.get('source_kind', ''),
                     "summary_only": summary,
                     "pinned": bool(session.get("pinned", False)),
+                    "archived": bool(session.get("archived", False)),
                     "custom_title": bool(session.get("title")),
                     "subtitle": "消息渠道 · AgentScope" if str(session["id"]).startswith("channel-") else "AgentScope · 会话记录",
                     "created_at": session["created_at"],
@@ -606,6 +607,8 @@ class AgentScopeRuntime:
         *, refresh_platform: bool = True,
     ) -> SessionRuntime:
         cached = self.sessions.get(session_id)
+        if cached and cached.pending_confirmations and not refresh_platform:
+            return cached  # Resume the already approved capability and pinned-rule snapshot.
         if refresh_platform and user and self.capabilities and not (cached and cached.pending_confirmations):
             self.capabilities.refresh_platform_agent(user.id, session_id)
         scope = self.capabilities.session_config(user.id, session_id) if user and self.capabilities else None
@@ -617,6 +620,13 @@ class AgentScopeRuntime:
             model_key += json.dumps(scope, sort_keys=True)
         if user and self.capabilities:
             model_key += json.dumps([(item["id"], item["updated_at"]) for item in self.capabilities.list(user.id, "mcp") if item["enabled"]])
+            if (scope or {}).get('pinned_skill_id') and refresh_platform:
+                pinned = self.capabilities.available_skill(user.id, scope['pinned_skill_id'], session_id)
+                model_key += json.dumps([pinned['id'], pinned['updated_at']])
+            if hasattr(self.capabilities,'team_agents'):
+                has_team_memory=bool(self.capabilities.team_agents.team_memory.context(user.id,(scope or {}).get('agent_id','main')))
+                model_key += f':team-memory:{has_team_memory}'
+
         if (
             session_id not in self.sessions
             or self.sessions[session_id].model_key != model_key
@@ -679,6 +689,23 @@ class AgentScopeRuntime:
                 return ToolResponse(content=[TextBlock(text="请先登录以保存记忆。")])
             item = self.capabilities.save(user.id, {"kind": "memory", "name": name, "content": content, "enabled": True}, memory_id or None)
             return ToolResponse(content=[TextBlock(text=f"记忆已保存：{item['name']}（ID: {item['id']}）。")])
+
+        def propose_team_memory(summary: str) -> ToolResponse:
+            """Submit a concise shared lesson only when the user requests team memory.
+
+            This creates a pending request. Only an administrator can approve it;
+            never describe a pending request as effective team memory.
+            Args:
+                summary: A supported, reusable summary without account secrets or personal details.
+            """
+            try:
+                if not user or not self.capabilities or not hasattr(self.capabilities,'team_agents'):
+                    raise ValueError('请先登录。')
+                active=self.capabilities.session_config(user.id,session_id) or {}
+                result=self.capabilities.team_agents.team_memory.submit(user.id,active.get('agent_id','main'),summary)
+                return ToolResponse(content=[TextBlock(text=json.dumps({'status':'pending','message':'已提交，待管理员审批。','requests':result['requests']},ensure_ascii=False))])
+            except ValueError as error:
+                return ToolResponse(content=[TextBlock(text=str(error))])
 
         def save_user_profile(content: str) -> ToolResponse:
             """Save the current account's complete merged profile after permission confirmation.
@@ -846,6 +873,10 @@ class AgentScopeRuntime:
         if selected_tools is not None:
             # Skill readers are required infrastructure for bound and chat-selected skills.
             tools = [tool for tool in tools if tool.name in {*selected_tools, "read_skill", "list_skill_files", "list_available_skills", "configure_market_skill"}]
+        if user and self.capabilities and hasattr(self.capabilities,'team_agents'):
+            memory_scope=self.capabilities.team_agents.team_memory.context(user.id,(scope or {}).get('agent_id','main'))
+            if memory_scope:
+                tools.append(FunctionTool(propose_team_memory,is_read_only=False))
         if user and self.capabilities and not session_id.startswith(("run-", "channel-")):
             schedules = ChatSchedules(self.capabilities, user.id, session_id, model.id if model else "")
             self.chat_schedules[session_id] = schedules
@@ -857,9 +888,13 @@ class AgentScopeRuntime:
         bootstrap = BootstrapMiddleware()
         from .token_usage import TokenUsageMiddleware
         usage_tracker = TokenUsageMiddleware(self.store.token_usage, session_id)
+        pinned_rules = self.capabilities.pinned_skill_context(user.id, session_id) if user and self.capabilities else ''
+        agent_prompt = scope['agent_prompt'] if scope and 'agent_prompt' in scope else load_main_persona()
+        if pinned_rules:
+            agent_prompt += '\n\n' + pinned_rules
         agent = Agent(
             name=scope.get("agent_name", MAIN_AGENT_NAME) if scope else MAIN_AGENT_NAME,
-            system_prompt=scope['agent_prompt'] if scope and 'agent_prompt' in scope else load_main_persona(),
+            system_prompt=agent_prompt,
             middlewares=[bootstrap, usage_tracker],
             model=self._build_model(model),
             toolkit=toolkit,

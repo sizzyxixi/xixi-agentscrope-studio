@@ -104,6 +104,7 @@ class StudioStore:
             self._ensure_column("sessions", "user_id", "TEXT")
             self._ensure_column("sessions", "title", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column("sessions", "pinned", "INTEGER NOT NULL DEFAULT 0")
+            self._ensure_column("sessions", "archived", "INTEGER NOT NULL DEFAULT 0")
             self._conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS users (
@@ -550,6 +551,7 @@ class StudioStore:
                     sessions.id,
                     sessions.title,
                     sessions.pinned,
+                    sessions.archived,
                     sessions.created_at,
                     sessions.updated_at,
                     CASE WHEN {source} THEN 'schedule' ELSE '' END AS source_kind,
@@ -574,6 +576,7 @@ class StudioStore:
                 "run_name": row["run_name"],
                 "first_user_title": row["first_user_title"],
                 "pinned": bool(row["pinned"]),
+                "archived": bool(row["archived"]),
                 "created_at": row["created_at"],
                 "updated_at": row["updated_at"],
                 "message_count": int(row["message_count"]),

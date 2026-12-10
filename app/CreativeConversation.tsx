@@ -1,4 +1,8 @@
 "use client";
+import { ConversationLayout, ConversationViewport, ConversationMessages, ConversationMessage, ConversationText } from "./ConversationPrimitives";
+import { UserMessageActions } from "./ConversationMessageActions";
+import { ConversationArtifacts, ArtifactItem } from "./ConversationArtifacts";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/hero-ui/dropdown-menu";
 import { ReplyActions } from "./ConversationFeedback";
 import Image from "next/image";
 import { videoProductCards } from "./product-video-context";
@@ -15,7 +19,11 @@ import { CreativeTurn } from "./CreativeTurn";
 import { creativeTurnTrace } from "./creative-turn";
 import { copyCreativeMedia, downloadCreativeMedia } from "./creative-media-actions";
 import { useToast } from "@/components/OperationFeedback";
-import { Package } from "lucide-react";
+import { ExpertPanel } from "./ExpertPanel";
+import { ConversationSidebar,useConversationPanel } from "./ConversationSidebar";
+import workspaceStyles from "./conversation-workspace.module.css";
+import { StudioButton } from "./StudioControls";
+import { ArrowLeft,PanelRight,Package,EllipsisVertical,Download,Link2 } from "lucide-react";
 import { CreativeImageGroup } from "./CreativeImageGroup";
 import { CreativeImageEditor } from "./CreativeImageEditor";
 import { boxSvg, boxTemplates, svgUrl, type EditSubmission } from "./creative-editing";
@@ -27,11 +35,13 @@ import s from "./creative-conversation.module.css";
 import { MaterialTaskReferences, savedLibraryReferences } from "./MaterialTaskReferences";
 import { normalizeGenerationModel } from "./generation-models";
 
-type Props = {job:CreativeJob;header?:ReactNode;onChange:(job:CreativeJob)=>void;onNavigate:(view:"products"|"assets")=>void;onOpenProduct:(id:string)=>void};
-export function CreativeConversation({job,header,onChange,onNavigate,onOpenProduct}:Props) {
+type Props = {token?:string;job:CreativeJob;header?:(toggle:ReactNode,onExpert:()=>void)=>ReactNode;expertPanel?:ReactNode;onChange:(job:CreativeJob)=>void;onNavigate:(view:"products"|"assets")=>void;onOpenProduct:(id:string)=>void};
+export function CreativeConversation({token="",job,header,expertPanel,onChange,onNavigate,onOpenProduct}:Props) {
+  const panel=useConversationPanel(job.id);
+  const [previewId,setPreviewId]=useState('');
   const d=useCommerceDemo();
   const toast=useToast();
-  const composerRef=useRef<HTMLElement>(null);
+  const composerRef=useRef<HTMLFormElement>(null);
   const endRef=useRef<HTMLDivElement>(null);
   const initialParameters=job.promptFields??(job.tool==="平台套图"?changePromptField(platformSetFields(job.platform,job.language),"count",job.amount):[]);
   const [promptParameters,setPromptParameters]=useState<PromptField[]>(initialParameters);
@@ -72,10 +82,10 @@ export function CreativeConversation({job,header,onChange,onNavigate,onOpenProdu
   const download=async(media:Media)=>{try{await downloadCreativeMedia(job,media);}catch{toast.error("图片下载失败，请重试。");}};
   const copy=async(media:Media)=>{try{await copyCreativeMedia(job,media);toast.success("图片已复制。");}catch{toast.error("复制失败，请下载图片后使用。");}};
   const reference=(media:Media)=>{d.setReferenceMedia(old=>[...new Set([...old,media.id])]);requestAnimationFrame(()=>composerRef.current?.querySelector("textarea")?.focus());};
-  return <section className={s.session} aria-label="创作会话">
-    {header}
-    <div className={s.scroll}>
-      <div className={s.messages}>
+  return <>
+    <ConversationLayout conversationId={`${token}:${job.id}`} aria-label="创作会话" header={header?.(<StudioButton className="iconButton" aria-label={panel.open?'收起侧边栏':'打开侧边栏'} aria-expanded={panel.open} onClick={panel.toggle}><PanelRight size={18}/></StudioButton>,()=>panel.show('expert'))} sidebar={<ConversationSidebar onClose={panel.close} open={panel.open} tab={panel.tab} onTab={panel.select} expert={expertPanel??(token?<ExpertPanel token={token} agentId="creative" name="创作助手" onPrompt={prompt=>{setPrompt(prompt);requestAnimationFrame(()=>composerRef.current?.querySelector("textarea")?.focus());}} onRead={name=>{setPrompt(`请读取《${name}》，结合当前创作任务给出建议。`);requestAnimationFrame(()=>composerRef.current?.querySelector("textarea")?.focus());}}/>:null)} count={job.mediaIds.length} artifacts={previewId?<><div className={workspaceStyles.previewBack}><StudioButton className="iconButton" aria-label="返回产物列表" onClick={()=>setPreviewId('')}><ArrowLeft size={16}/></StudioButton><span>{d.media.find(m=>m.id===previewId)?.name}</span></div>{d.media.filter(m=>m.id===previewId).map(media=><div key={media.id} className={workspaceStyles.mediaList}>{media.type==='video'&&media.url?<video className={workspaceStyles.mediaPreview} src={media.url} controls/>:<Image className={workspaceStyles.mediaPreview} src={media.url||media.poster||sampleVideoPoster} alt={media.name} width={640} height={640} unoptimized/>}<div className={workspaceStyles.row}><StudioButton className="textButton" onClick={()=>void download(media)}>下载</StudioButton><StudioButton className="textButton" onClick={()=>reference(media)}>引用到聊天</StudioButton></div></div>)}</>:<ConversationArtifacts items={job.mediaIds.flatMap(id=>{const media=d.media.find(item=>item.id===id);return media?[media]:[];})} getName={media=>media.name} getKey={media=>media.id} renderItem={media=><ArtifactItem name={media.name} type={media.type==='video'?'视频':media.type==='image'?'图片':'文件'} updatedAt={media.createdAt} icon={<Image src={media.poster||media.url||sampleVideoPoster} alt="" width={40} height={44} unoptimized/>} onOpen={()=>setPreviewId(media.id)} actions={<DropdownMenu><DropdownMenuTrigger asChild><StudioButton aria-label={`文件操作：${media.name}`}><EllipsisVertical size={17}/></StudioButton></DropdownMenuTrigger><DropdownMenuContent className="xixiDropdownPopup" align="end"><DropdownMenuItem onSelect={()=>setPreviewId(media.id)}>预览</DropdownMenuItem><DropdownMenuItem onSelect={()=>reference(media)}><Link2/>引用到聊天</DropdownMenuItem><DropdownMenuItem onSelect={()=>void download(media)}><Download/>下载</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}/>}/>}/>}>
+    <ConversationViewport>
+      <ConversationMessages>
         <div className={s.settings}>{job.mode==="video"?"视频创作":"图片创作"}<span>·</span>{job.tool}<span>·</span>{job.ratio} / {job.quality}{job.mode==="video"&&<><span>·</span>{job.amount==="原片"?"原片时长":`${job.amount} 秒`}<span>·</span>{videoCountries.find(country=>country.value===job.site)?.label??job.site} / {job.language}</>}</div>
         {job.messages.map((message,index)=>{
           const outputIds=message.mediaIds??(message.role==="assistant"&&index===1?job.mediaIds.filter(id=>!job.messages.slice(2).some(m=>m.mediaIds?.includes(id))):[]);
@@ -94,22 +104,24 @@ export function CreativeConversation({job,header,onChange,onNavigate,onOpenProdu
             {job.mode!=="video"&&productNames.length>0&&<div className={s.references}>{productNames.map(name=><span key={name}><Package size={13}/>{name}</span>)}</div>}
             {visibleReferenceIds.length>0&&<div className={s.attachments}>{d.media.filter(media=>visibleReferenceIds.includes(media.id)).map(media=><div key={media.id}><MediaThumb item={media}/></div>)}</div>}
             {message.role==="user"&&<MaterialTaskReferences resources={message.libraryReferences??(index===0?savedLibraryReferences(job.fields.libraryReferences):[])}/>}
-            <p>{message.text}</p>
+            <ConversationText><p>{message.text}</p></ConversationText>
             {message.role==="user"&&messageFields.length>0&&<StructuredPrompt fields={messageFields} onChange={editMessageField} compact/>}
             {job.mode==="video"&&message.role==="assistant"&&index===job.messages.length-1&&!["rendered","placeholder"].includes(job.fields.videoStage)&&<VideoPlanReview job={job} onChange={onChange} onGenerate={generateVideo}/>}
             {job.mode==="video"&&outputIds.length>0&&<CreativeVideoResult job={job} items={outputIds.flatMap(id=>{const media=d.media.find(m=>m.id===id);return media?.type==="video"?[media,...(media.parentId?d.media.filter(parent=>parent.id===media.parentId):[])]:[];})}/>}
             {job.mode!=="video"&&outputIds.length>0&&<CreativeImageGroup job={job} items={outputIds.flatMap(id=>{const media=d.media.find(m=>m.id===id);return media?[media]:[];})} onEdit={id=>setEditing({id,ids:outputIds})} onCanvas={id=>setEditing({id,ids:outputIds,canvas:job.editorKind!=="packaging"})} onCopy={media=>void copy(media)} onReference={reference} onDownload={media=>void download(media)}/>}
           </>;
           const trace=message.trace??creativeTurnTrace(job,outputIds.length,d.media.find(media=>media.id===outputIds[0])?.createdAt??job.createdAt);
-          return <article key={index} className={message.role==="user"?s.user:s.assistant} aria-label={message.role==="user"?"你的消息":"创作助手的消息"}>
-            {message.role==="assistant"?<CreativeTurn trace={trace} actions={<ReplyActions messageId={`${job.id}:creative:${index}`} text={message.text} createdAt={trace.completedAt} credits={trace.credits}/>} onFeedback={feedback=>onChange({...job,messages:job.messages.map((item,i)=>i===index?{...item,trace:{...trace,feedback}}:item)})}>{content}</CreativeTurn>:content}
-          </article>;
+          return <ConversationMessage key={index} speaker={message.role === "user" ? "user" : "assistant"} aria-label={message.role==="user"?"你的消息":"创作助手的消息"}
+            toolbar={message.role === "assistant" ? <ReplyActions messageId={`${job.id}:creative:${index}`} text={message.text} createdAt={trace.completedAt} credits={trace.credits}/> : <UserMessageActions text={message.text}/> }>
+            {message.role==="assistant"?<CreativeTurn trace={trace} actions={null} onFeedback={feedback=>onChange({...job,messages:job.messages.map((item,i)=>i===index?{...item,trace:{...trace,feedback}}:item)})}>{content}</CreativeTurn>:content}
+          </ConversationMessage>;
         })}
         <div ref={endRef}/>
-      </div>
-    </div>
+      </ConversationMessages>
+    </ConversationViewport>
     <div className={s.dock}><CreationComposer composerRef={composerRef} prompt={prompt} onPrompt={setPrompt} onSend={()=>send()} promptFields={promptParameters} onPromptFieldChange={(key,value)=>setPromptParameters(previous=>job.mode==="video"?changeVideoPromptField(previous,key,value):changePromptField(previous,key,value))} ratio={ratio} onRatio={setRatio} quality={quality} onQuality={setQuality} model={model} onModel={setModel} mode={job.mode} videoSettings={videoSettings} onVideoSettings={setVideoSettings} tool={tool} template={job.template==="自由创作"?null:job.template} onRemoveTool={()=>{setTool(null);setPromptParameters([]);}} onMore={onNavigate}/></div>
+    </ConversationLayout>
     {editing&&<CreativeImageEditor key={editing.id} job={job} items={editing.ids.flatMap(id=>{const media=d.media.find(m=>m.id===id);return media?[media]:[];})} initialId={editing.id} canvasMode={editing.canvas} onClose={()=>setEditing(null)} onSubmit={applyEdit} onSave={(id,document)=>onChange({...job,documents:{...job.documents,[id]:document}})}/> }
     {archive.length>0&&<ArchivePanel ids={archive} onClose={()=>setArchive([])} onOpenProduct={onOpenProduct}/>}
-  </section>;
+  </>;
 }

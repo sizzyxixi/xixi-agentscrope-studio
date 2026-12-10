@@ -18,7 +18,7 @@ export function CreativeTurn({trace,children,onFeedback,actions}:{actions?:React
    </div>;})}</div>
   </div>
   <div className={s.body}>{children}</div>
-  {actions ?? <footer className={s.footer} aria-label="本轮完成信息"><span><Check size={13}/>已完成</span>{time&&<span title={date.toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})}><Clock3 size={12}/>{time}</span>}<span>{trace.durationSeconds} 秒</span><span><Coins size={12}/>{trace.credits} 积分</span><div className={s.feedback}>
+  {actions !== undefined ? actions : <footer className={s.footer} aria-label="本轮完成信息"><span><Check size={13}/>已完成</span>{time&&<span title={date.toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})}><Clock3 size={12}/>{time}</span>}<span>{trace.durationSeconds} 秒</span><span><Coins size={12}/>{trace.credits} 积分</span><div className={s.feedback}>
    <Hint content="有帮助"><StudioButton aria-label="赞这条回复" aria-pressed={trace.feedback==="like"} onClick={()=>onFeedback(trace.feedback==="like"?undefined:"like")}><ThumbsUp size={14}/></StudioButton></Hint>
    <Hint content="需要改进"><StudioButton aria-label="踩这条回复" aria-pressed={trace.feedback==="dislike"} onClick={()=>onFeedback(trace.feedback==="dislike"?undefined:"dislike")}><ThumbsDown size={14}/></StudioButton></Hint>
   </div></footer>}

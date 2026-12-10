@@ -90,7 +90,7 @@ export function AgentDetail({ agent, token, onClose, onEdit, onChat }: { agent: 
           </Tabs.Content>
         </div>
       </Tabs.Root>
-      <footer className="agentDetailFooter"><StudioButton type="button" className="secondaryButton" onClick={onClose}>{t("关闭")}</StudioButton>{!agent.builtin && <StudioButton type="button" className="secondaryButton" onClick={() => { onClose(); onEdit(agent); }}>{t("编辑配置")}</StudioButton>}<StudioButton type="button" className="primaryButton" disabled={!agent.enabled} onClick={() => { onClose(); onChat(agent); }}><MessageCircle size={15} />{t("开始对话")}</StudioButton></footer>
+      <footer className="agentDetailFooter"><StudioButton type="button" className="secondaryButton" onClick={onClose}>{t("关闭")}</StudioButton>{!agent.builtin && !agent.config._team_agent_id && <StudioButton type="button" className="secondaryButton" onClick={() => { onClose(); onEdit(agent); }}>{t("编辑配置")}</StudioButton>}<StudioButton type="button" className="primaryButton" disabled={!agent.enabled} onClick={() => { onClose(); onChat(agent); }}><MessageCircle size={15} />{t("开始对话")}</StudioButton></footer>
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>;
 }

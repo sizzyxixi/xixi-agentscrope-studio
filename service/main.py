@@ -20,7 +20,7 @@ from contextlib import aclosing, asynccontextmanager, suppress
 
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, Response
 from pydantic import BaseModel, StrictBool, Field
 
 from .runtime import AgentScopeRuntime, ApprovalDecision, ModelSettings
@@ -568,6 +568,14 @@ async def install_market_skill(slug: str, authorization: str | None = Header(def
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
+@app.post('/console/skills/import')
+async def import_skill(body: dict, authorization: str | None = Header(default=None)):
+    user=require_user(authorization)
+    try:
+        return {'resource':capabilities.skill_imports.import_file(user.id,body.get('agent_id','main'),body.get('filename',''),body.get('data'),body.get('session_id'))}
+    except ValueError as error:
+        raise HTTPException(status_code=400,detail=str(error)) from error
+
 @app.get("/console/skills/{resource_id}/files")
 async def skill_files(resource_id: str, authorization: str | None = Header(default=None)):
     user = require_user(authorization)
@@ -593,6 +601,13 @@ async def create_resource(body: ResourceRequest, authorization: str | None = Hea
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
+
+@app.get("/console/resources/{resource_id}")
+async def read_console_resource(resource_id: str, authorization: str | None = Header(default=None)):
+    try:
+        return {"resource": capabilities.get(require_user(authorization).id, resource_id)}
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
 
 @app.put("/console/resources/{resource_id}")
 async def update_resource(resource_id: str, body: ResourceRequest, authorization: str | None = Header(default=None)):
@@ -678,6 +693,7 @@ async def console_project_docs(authorization: str | None = Header(default=None))
 
 
 class SessionEditRequest(BaseModel):
+    archived: StrictBool | None = None
     title: str | None = None
     pinned: StrictBool | None = None
     create_if_missing: bool = False
@@ -710,6 +726,31 @@ async def select_session_agent(session_id: str, body: SessionAgentRequest, autho
     try:
         capabilities.set_chat_agent(user.id, session_id, body.agent_id)
         return {"ok": True}
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+class SessionPinnedSkillRequest(BaseModel):
+    agent_id: str = 'main'
+    skill_id: str | None = None
+
+
+@app.get('/console/sessions/{session_id}/pinned-skill')
+async def get_pinned_skill(session_id: str, authorization: str | None = Header(default=None)):
+    user = require_user(authorization)
+    assert_session_owner(user.id, session_id, allow_new=True)
+    return {'skill': capabilities.pinned_skill(user.id, session_id)}
+
+
+@app.put('/console/sessions/{session_id}/pinned-skill')
+async def set_pinned_skill(session_id: str, body: SessionPinnedSkillRequest, authorization: str | None = Header(default=None)):
+    user = require_user(authorization)
+    assert_session_owner(user.id, session_id, allow_new=True)
+    live = runtime.sessions.get(session_id)
+    if runtime.session_locks.get(session_id, asyncio.Lock()).locked() or (live and live.pending_confirmations):
+        raise HTTPException(status_code=409, detail='请等待当前回复或工具确认完成后再固定技能。')
+    try:
+        return {'skill': capabilities.set_pinned_skill(user.id, session_id, body.skill_id, body.agent_id)}
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
@@ -747,7 +788,7 @@ async def rename_session(session_id: str, body: SessionEditRequest, authorizatio
     user = require_user(authorization)
     if not session_id or len(session_id) > 200:
         raise HTTPException(status_code=400, detail="会话标识无效。")
-    if body.title is None and body.pinned is None:
+    if body.title is None and body.pinned is None and body.archived is None:
         raise HTTPException(status_code=400, detail="请指定会话标题或置顶状态。")
     if body.title is not None and (not body.title.strip() or len(body.title.strip()) > 100):
         raise HTTPException(status_code=400, detail="标题需为 1–100 个字符。")
@@ -761,6 +802,8 @@ async def rename_session(session_id: str, body: SessionEditRequest, authorizatio
             runtime.store._conn.execute("UPDATE sessions SET title=? WHERE id=?", (body.title.strip(), session_id))
         if body.pinned is not None:
             runtime.store._conn.execute("UPDATE sessions SET pinned=? WHERE id=?", (int(body.pinned), session_id))
+        if body.archived is not None:
+            runtime.store._conn.execute("UPDATE sessions SET archived=? WHERE id=?", (int(body.archived), session_id))
         runtime.store._conn.commit()
     return {"ok": True}
 
@@ -933,6 +976,12 @@ async def read_knowledge_document(kb_id: str, doc_id: str, authorization: str | 
     return owned_knowledge_call(require_user(authorization), runtime.knowledge.read_document, kb_id, doc_id)
 
 
+@app.get("/console/knowledge-bases/{kb_id}/documents/{doc_id}/download")
+async def download_knowledge_document(kb_id: str, doc_id: str, authorization: str | None = Header(default=None)):
+    from urllib.parse import quote
+    document = owned_knowledge_call(require_user(authorization), runtime.knowledge.document, kb_id, doc_id)
+    return Response(content=bytes(document["body"]), media_type="application/octet-stream", headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(document['name'], safe='')}", "Cache-Control": "private, no-store"})
+
 @app.put("/console/knowledge-bases/{kb_id}/documents/{doc_id}")
 async def update_knowledge_document(kb_id: str, doc_id: str, body: KnowledgeDocumentRequest, authorization: str | None = Header(default=None)):
     return owned_knowledge_call(require_user(authorization), runtime.knowledge.put_document, kb_id, body.model_dump(), doc_id)
@@ -984,3 +1033,118 @@ async def call_mcp_app(app_id: str, body: McpAppCallRequest, authorization: str 
         return await capabilities.mcp_apps().call(user.id, app_id, body.name, body.arguments)
     except Exception:
         raise HTTPException(status_code=400, detail='App 调用失败；若连接中断，执行结果可能未知，请勿盲目重试。') from None
+
+# Enterprise membership and sharing are authorized by the service, never by UI role flags.
+from .store import utc_now
+from .team_agents import TeamAgents
+team_agents = TeamAgents(capabilities)
+capabilities.team_agents = team_agents
+
+def team_call(authorization, operation, *args):
+    user = require_user(authorization)
+    try:
+        return operation(user.id, *args)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+
+@app.get('/console/teams')
+def my_teams(authorization: str | None = Header(default=None)):
+    teams=team_call(authorization, team_agents.teams)
+    return {'teams': teams, 'current_team_id':teams[0]['id'] if teams else None}
+
+@app.post('/console/teams')
+def create_team(body: dict, authorization: str | None = Header(default=None)):
+    return {'team': team_call(authorization, team_agents.create, body.get('name',''))}
+
+@app.post('/console/teams/{team_id}/members')
+def add_team_member(team_id: str, body: dict, authorization: str | None = Header(default=None)):
+    return team_call(authorization, team_agents.add_member, team_id, body.get('username',''), body.get('role','member'))
+
+@app.get('/console/agents/{agent_id}/expert')
+def expert_info(agent_id: str, authorization: str | None = Header(default=None)):
+    return team_call(authorization, team_agents.expert, agent_id)
+
+@app.get('/console/agents/{agent_id}/team-memory')
+def get_team_memory(agent_id: str, authorization: str | None = Header(default=None)):
+    return team_call(authorization, team_agents.team_memory.get, agent_id)
+
+@app.post('/console/agents/{agent_id}/team-memory')
+def propose_team_memory(agent_id: str, body: dict, authorization: str | None = Header(default=None)):
+    return team_call(authorization, team_agents.team_memory.submit, agent_id, body.get('content',''))
+
+@app.post('/console/agents/{agent_id}/team-memory/{request_id}/review')
+def review_team_memory(agent_id: str, request_id: str, body: dict, authorization: str | None = Header(default=None)):
+    return team_call(authorization, team_agents.team_memory.review, agent_id, request_id, body.get('decision'), body.get('note',''))
+
+@app.post('/console/agents/{agent_id}/clone')
+def clone_agent(agent_id: str, authorization: str | None = Header(default=None)):
+    return {'agent': team_call(authorization, team_agents.clone, agent_id)}
+
+@app.get('/console/agents/{agent_id}/share-settings')
+def get_agent_share_settings(agent_id: str, authorization: str | None = Header(default=None)):
+    return team_call(authorization, team_agents.share_settings, agent_id)
+
+@app.get('/console/teams/{team_id}/members')
+def list_team_members(team_id: str, authorization: str | None = Header(default=None)):
+    return {'members': team_call(authorization, team_agents.members, team_id)}
+
+@app.put('/console/agents/{agent_id}/access')
+def set_agent_access(agent_id: str, body: dict, authorization: str | None = Header(default=None)):
+    return {'agent': team_call(authorization, team_agents.set_share_access, agent_id, body)}
+
+@app.post('/console/agents/{agent_id}/share-link')
+def copy_agent_share_link(agent_id: str, body: dict, authorization: str | None = Header(default=None)):
+    return team_call(authorization, team_agents.share_link, agent_id, body)
+
+@app.get('/console/agent-shares/{request_id}')
+def resolve_agent_share(request_id: str, authorization: str | None = Header(default=None)):
+    return team_call(authorization, team_agents.resolve_share, request_id)
+
+@app.post('/console/team-agent-requests')
+def submit_agent_share(body: dict, authorization: str | None = Header(default=None)):
+    return {'request': team_call(authorization, team_agents.submit, body)}
+
+@app.get('/console/team-agent-requests')
+def agent_share_requests(authorization: str | None = Header(default=None)):
+    return {'requests': team_call(authorization, team_agents.requests)}
+
+@app.get('/console/team-agent-requests/{request_id}')
+def agent_share_details(request_id: str, authorization: str | None = Header(default=None)):
+    return {'request': team_call(authorization, team_agents.request, request_id, True)}
+
+@app.post('/console/team-agent-requests/{request_id}/review')
+def review_agent_share(request_id: str, body: dict, authorization: str | None = Header(default=None)):
+    return {'request': team_call(authorization, team_agents.review, request_id, body.get('role'), body.get('decision'))}
+
+@app.get('/console/team-agents/{release_id}/templates')
+def agent_templates(release_id: str, authorization: str | None = Header(default=None)):
+    return {'templates': team_call(authorization, team_agents.templates, release_id)}
+
+@app.post('/console/team-agents/{release_id}/templates/{template_id}/prepare')
+def agent_template_prepare(release_id: str, template_id: str, authorization: str | None = Header(default=None)):
+    return {'draft': team_call(authorization, team_agents.prepare_template, release_id, template_id)}
+
+@app.post('/console/conversation-shares')
+def share_conversation(body: dict, authorization: str | None = Header(default=None)):
+    user=require_user(authorization)
+    team_call(authorization,team_agents.member,body.get('team_id'))
+    title=str(body.get('title',''))[:100]
+    messages=body.get('messages',[])
+    if not isinstance(messages,list) or len(messages)>1000:
+        raise HTTPException(status_code=400,detail='分享内容过多。')
+    snapshot={'title':title,'messages':[{'role':m['role'],'content':str(m.get('content',''))} for m in messages if isinstance(m,dict) and m.get('role') in ('user','assistant')]}
+    encoded=json.dumps(snapshot)
+    if len(encoded.encode())>1024*1024: raise HTTPException(status_code=400,detail='分享文字超过1MB。')
+    share_id=uuid.uuid4().hex
+    with runtime.store._lock:
+        runtime.store._conn.execute('INSERT INTO conversation_shares VALUES (?,?,?,?,?)',(share_id,user.id,body['team_id'],encoded,utc_now()))
+        runtime.store._conn.commit()
+    return {'id':share_id}
+
+@app.get('/console/conversation-shares/{share_id}')
+def shared_conversation(share_id: str, authorization: str | None = Header(default=None)):
+    user=require_user(authorization)
+    rows=team_agents.rows('SELECT * FROM conversation_shares WHERE id=?',(share_id,))
+    if not rows: raise HTTPException(status_code=404,detail='分享不存在。')
+    team_call(authorization,team_agents.member,rows[0]['team_id'])
+    return json.loads(rows[0]['snapshot_json'])

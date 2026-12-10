@@ -138,6 +138,22 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['hits'][0]['page'], 1)
         self.assertFalse(self.service.read_document(self.user.id, kb['id'], doc['id'])['editable'])
 
+    async def test_document_download_returns_original_bytes_and_checks_ownership(self):
+        from service import main
+        kb=self.create();content='# 店铺经营规则\n\n按规则刊登。'
+        doc=self.service.put_document(self.user.id,kb['id'],{'name':'经营规则.md','content':content})
+        path=f"/console/knowledge-bases/{kb['id']}/documents/{doc['id']}/download"
+        with patch.object(main.runtime,'knowledge',self.service),patch.object(main.runtime,'store',self.store):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app),base_url='http://test') as client:
+                self.assertEqual((await client.get(path)).status_code,401)
+                denied=await client.get(path,headers={'authorization':f'Bearer {self.other_token}'})
+                self.assertEqual(denied.status_code,400)
+                response=await client.get(path,headers={'authorization':f'Bearer {self.token}'})
+                self.assertEqual(response.status_code,200,response.text);self.assertEqual(response.content,content.encode())
+                self.assertIn('attachment;',response.headers['content-disposition']);self.assertIn('no-store',response.headers['cache-control'])
+                self.service.delete_document(self.user.id,kb['id'],doc['id'])
+                self.assertEqual((await client.get(path,headers={'authorization':f'Bearer {self.token}'})).status_code,400)
+
     async def test_api_official_read_write_denied_and_private_models_redacted(self):
         from service import main
         with patch.object(main.runtime, 'knowledge', self.service), patch.object(main.runtime, 'store', self.store):

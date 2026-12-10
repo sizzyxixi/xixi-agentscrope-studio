@@ -9,7 +9,7 @@ import { usePreferences } from "@/components/PreferencesProvider";
 import { consoleApi } from "./StudioConsole";
 import { AgentBindings, builtinAgentTools } from "./AgentBindings";
 
-export type AgentProfile = { id: string; name: string; content: string; enabled: boolean; builtin?: boolean; config: { description?: string; description_en?: string; name_en?: string; cover_url?: string; tags?: string[]; demo?: boolean; avatar?: string; max_iters?: number; context_trigger?: number; tool_ids?: string[]; skill_ids?: string[]; mcp_ids?: string[] } };
+export type AgentProfile = { id: string; name: string; content: string; enabled: boolean; builtin?: boolean; config: { _team_agent_id?: string; _team_id?: string; _team_owner_id?: string; _access_scope?: "only_you" | "invited" | "team"; _share_invites?: string[]; description?: string; description_en?: string; name_en?: string; cover_url?: string; tags?: string[]; demo?: boolean; avatar?: string; max_iters?: number; context_trigger?: number; tool_ids?: string[]; skill_ids?: string[]; mcp_ids?: string[] } };
 export const defaultAgent: AgentProfile = { id: "main", name: "默认智能体", content: "", enabled: true, builtin: true, config: { avatar: "✦", description: "通用任务助手" } };
 const avatars = ["✦", "🧠", "📊", "🛍️", "✍️", "💻", "🔬", "🌍"];
 

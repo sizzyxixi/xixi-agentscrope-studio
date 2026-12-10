@@ -1,11 +1,4 @@
-.session { height:100%; min-height:0; display:flex; flex-direction:column; background:var(--page); color:var(--ink); }
-.scroll { min-height:0; flex:1; overflow-y:auto; scrollbar-width:thin; }
-.messages { max-width:880px; margin:auto; padding:28px 24px 18px; }
 .settings { display:flex; align-items:center; flex-wrap:wrap; gap:9px; color:var(--muted); font-size:12px; margin-bottom:28px; }
-.user, .assistant { max-width:100%; margin:0 0 28px; line-height:1.8; font-size:14px; overflow-wrap:anywhere; }
-.user { width:fit-content; max-width:80%; margin-left:auto; border-radius:18px; background:var(--soft); padding:13px 18px; }
-.user p, .assistant p { white-space:pre-wrap; margin:0; }
-.assistant p { margin-bottom:14px; }
 .references { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:9px; }
 .references span { display:inline-flex; gap:6px; align-items:center; border:1px solid var(--line); border-radius:7px; background:var(--surface); padding:3px 8px; font-size:12px; }
 .attachments { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
@@ -18,8 +11,9 @@
 .actions button, .saved { border:0; background:transparent; color:var(--ink); padding:6px 8px; min-height:32px; font-size:12px; }
 .actions button:hover { background:var(--soft); }
 .saved { width:100%; justify-content:flex-start; color:var(--muted); }
-.dock { flex-shrink:0; width:100%; max-width:928px; margin:0 auto; padding:12px 24px 24px; }
-@media(max-width:600px) { .messages { padding:20px 16px 12px; } .dock { padding:8px 12px 16px; } .outputs { gap:10px; } .user { max-width:92%; } }
+.dock { flex-shrink:0; width:100%; max-width:1040px; margin:0 auto; padding:12px 30px 20px; }
+@media(max-width:680px) { .dock { padding:12px 12px 12px; } .outputs { gap:10px; } }
+
 
 .archiveGroup { margin:0 0 12px; min-height:32px; padding:5px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); font-size:12px; color:var(--ink); }
 .actions button:first-child { margin-right:auto; }

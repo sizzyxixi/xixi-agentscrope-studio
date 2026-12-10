@@ -266,3 +266,5 @@
   justify-content: center;
   gap: 7px;
 }
+
+.headerActions{display:flex;align-items:center;gap:14px;flex-shrink:0}

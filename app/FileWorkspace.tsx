@@ -3,11 +3,10 @@ import { backgroundErrorMessage } from "../lib/console-api";
 import { randomId } from '../lib/browser-id';
 import { StudioButton, StudioInput } from "./StudioControls";
 
-import { Hint } from "@/components/hero-ui/tooltip";
 import { useFeedbackState, useToast } from "@/components/OperationFeedback";
 /* eslint-disable @next/next/no-img-element -- Authenticated thumbnails are short-lived blob URLs. */
 /* File controls use assistant-ui attachment primitives and its Radix component foundation. */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AttachmentPrimitive,
   ComposerPrimitive,
@@ -17,19 +16,20 @@ import {
   type PendingAttachment,
   type CompleteAttachment,
 } from "@assistant-ui/react";
-import { Tabs } from "@/components/hero-ui/tabs";
+import { ConversationArtifacts, ArtifactItem, ArtifactFileIcon } from "./ConversationArtifacts";
+import { ConversationSidebar, type ConversationPanelTab } from "./ConversationSidebar";
+import workspaceStyles from "./conversation-workspace.module.css";
 import { AlertDialog } from "@/components/hero-ui/dialog";
 import {
+  ArrowLeft,
   FileText,
   Download,
-  RefreshCw,
+  ArrowDownUp,
+  EllipsisVertical,
   X,
-  Files,
   Link2,
   Trash2,
   LoaderCircle,
-  LayoutGrid,
-  List,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -64,7 +64,8 @@ export function useFileController(
   const [open, setOpen] = useState(false);
   const [tabs, setTabs] = useState<StudioFile[]>([]);
   const [active, setActive] = useState("files");
-  const [width, setWidth] = useState(480);
+  const [panelTab,setPanelTab]=useState<ConversationPanelTab>("artifacts");
+  const [width, setWidth] = useState(420);
   const [grid, setGrid] = useState(false);
   const [sort, setSort] = useState("updated");
   const [loaded, setLoaded] = useState("");
@@ -86,7 +87,8 @@ export function useFileController(
           setOpen(!!saved.open);
           setTabs(saved.tabs || []);
           setActive(saved.active || "files");
-          setWidth(Math.max(320, Math.min(saved.width || 480, 900)));
+          setPanelTab(saved.panelTab === "expert" ? "expert" : "artifacts");
+          setWidth(Math.max(320, Math.min(saved.width || 360, 900)));
           setGrid(!!saved.grid);
           setSort(saved.sort || "updated");
         }
@@ -115,9 +117,9 @@ export function useFileController(
     if (loaded === stateKey)
       localStorage.setItem(
         stateKey,
-        JSON.stringify({ open, tabs, active, width, grid, sort }),
+        JSON.stringify({ open, tabs, active, width, grid, sort, panelTab }),
       );
-  }, [loaded, stateKey, open, tabs, active, width, grid, sort]);
+  }, [loaded, stateKey, open, tabs, active, width, grid, sort, panelTab]);
   useEffect(() => {
     if (loaded === stateKey)
       localStorage.setItem(
@@ -170,6 +172,7 @@ export function useFileController(
         ? previous.map((item) => (item.id === file.id ? { ...file } : item))
         : [...previous, file],
     );
+    setPanelTab("artifacts");
     setActive(file.id);
     setOpen(true);
   };
@@ -383,6 +386,8 @@ export function useFileController(
     setTabs,
     active,
     setActive,
+    panelTab,
+    setPanelTab,
     width,
     setWidth,
     grid,
@@ -406,7 +411,7 @@ export function useFileController(
   };
 }
 
-export function FileCard({ file }: { file: StudioFile }) {
+export function FileCard({ file, artifact = false }: { file: StudioFile; artifact?: boolean }) {
   const workspace = useFiles();
   const [thumbnail, setThumbnail] = useState("");
   useEffect(() => {
@@ -425,33 +430,12 @@ export function FileCard({ file }: { file: StudioFile }) {
         else URL.revokeObjectURL(url);
       })
       .catch(() => {});
-    return () => {
+  return () => {
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
   }, [file.id, file.version, file.available, file.mime, workspace.token]);
-  return (
-    <div className={`studio-file-card ${!file.available ? "unavailable" : ""}`}>
-      <StudioButton
-        type="button"
-        className="studio-file-open"
-        onClick={() => void workspace.preview(file)}
-      >
-        <>
-          {thumbnail ? (
-            <img className="studio-file-thumbnail" src={thumbnail} alt="" />
-          ) : (
-            <FileText size={22} />
-          )}
-        </>
-        <span>
-          <strong>{file.name}</strong>
-          <small>
-            {fileSize(file.size)} · v{file.version}
-            {!file.available ? " · 文件不存在。" : ""}
-          </small>
-        </span>
-      </StudioButton>
+  const actions = (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <StudioButton
@@ -459,7 +443,7 @@ export function FileCard({ file }: { file: StudioFile }) {
             className="studio-icon"
             aria-label={`文件操作：${file.name}`}
           >
-            ···
+            {artifact ? <EllipsisVertical size={17}/> : "···"}
           </StudioButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="xixiDropdownPopup" align="end">
@@ -494,6 +478,31 @@ export function FileCard({ file }: { file: StudioFile }) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+  );
+  if (artifact) return <ArtifactItem name={file.name} icon={thumbnail ? <img src={thumbnail} alt=""/> : <ArtifactFileIcon name={file.name}/>} size={fileSize(file.size)} updatedAt={file.updated_at} unavailable={!file.available} onOpen={()=>void workspace.preview(file)} actions={actions}/>;
+  return (
+    <div className={`studio-file-card ${!file.available ? "unavailable" : ""}`}>
+      <StudioButton
+        type="button"
+        className="studio-file-open"
+        onClick={() => void workspace.preview(file)}
+      >
+        <>
+          {thumbnail ? (
+            <img className="studio-file-thumbnail" src={thumbnail} alt="" />
+          ) : (
+            <FileText size={22} />
+          )}
+        </>
+        <span>
+          <strong>{file.name}</strong>
+          <small>
+            {fileSize(file.size)} · v{file.version}
+            {!file.available ? " · 文件不存在。" : ""}
+          </small>
+        </span>
+      </StudioButton>
+      {actions}
     </div>
   );
 }
@@ -738,204 +747,14 @@ export function ComposerFiles() {
   );
 }
 
-export function FilePanel() {
-  const workspace = useFiles();
-  const tabList = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (workspace.open)
-      tabList.current
-        ?.querySelector('[data-state="active"]')
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [workspace.active, workspace.open, workspace.tabs.length]);
-  const artifacts = workspace.files
-    .filter((file) => file.origin === "artifact")
-    .sort((a, b) =>
-      workspace.sort === "name"
-        ? a.name.localeCompare(b.name)
-        : workspace.sort === "size"
-          ? b.size - a.size
-          : b.updated_at.localeCompare(a.updated_at) ||
-            a.name.localeCompare(b.name),
-    );
-  const close = (id: string) => {
-    const index = workspace.tabs.findIndex((file) => file.id === id);
-    const remaining = workspace.tabs.filter((file) => file.id !== id);
-    workspace.setTabs(remaining);
-    if (workspace.active === id)
-      workspace.setActive(
-        remaining[index]?.id || remaining[index - 1]?.id || "files",
-      );
-  };
-  return (
-    <>
-      <AlertDialog.Root
-        open={!!workspace.deleting}
-        onOpenChange={(open) => {
-          if (!open) workspace.setDeleting(null);
-        }}
-      >
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="studio-dialog-overlay" />
-          <AlertDialog.Content className="studio-confirm">
-            <AlertDialog.Title>确认删除此文件？</AlertDialog.Title>
-            <AlertDialog.Description>
-              删除后将无法查看或使用。历史消息中的卡片会保留。
-            </AlertDialog.Description>
-
-            <div>
-              <AlertDialog.Cancel asChild>
-                <StudioButton type="button">取消</StudioButton>
-              </AlertDialog.Cancel>
-              <StudioButton
-                type="button"
-                className="danger"
-                onClick={() => void workspace.confirmDelete()}
-              >
-                确认删除
-              </StudioButton>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
-      {workspace.open && (
-        <aside className="studio-file-panel" style={{ width: workspace.width }}>
-          <div
-            className="studio-file-resize"
-            role="separator"
-            aria-label="调整文件面板宽度"
-            aria-orientation="vertical"
-            tabIndex={0}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft")
-                workspace.setWidth(Math.min(900, workspace.width + 20));
-              if (event.key === "ArrowRight")
-                workspace.setWidth(Math.max(320, workspace.width - 20));
-            }}
-            onPointerDown={(event) => {
-              const start = event.clientX,
-                width = workspace.width;
-              const move = (move: PointerEvent) =>
-                workspace.setWidth(
-                  Math.max(
-                    320,
-                    Math.min(
-                      window.innerWidth * 0.65,
-                      width + start - move.clientX,
-                    ),
-                  ),
-                );
-              const end = () => {
-                window.removeEventListener("pointermove", move);
-                window.removeEventListener("pointerup", end);
-              };
-              window.addEventListener("pointermove", move);
-              window.addEventListener("pointerup", end);
-            }}
-          />
-          <Tabs.Root
-            value={workspace.active}
-            onValueChange={workspace.setActive}
-            className="studio-file-tabs"
-          >
-            <div className="studio-file-tabbar">
-              <Tabs.List ref={tabList}>
-                <Tabs.Trigger value="files">
-                  <Files size={15} />
-                  文件
-                </Tabs.Trigger>
-                {workspace.tabs.map((file) => (
-                  <Tabs.Trigger key={file.id} value={file.id} aria-label={file.name} className="studio-file-tab">
-                    <Hint content={file.name}><span>{file.name}</span></Hint>
-                    <StudioButton type="button" aria-label={`关闭预览 ${file.name}`} onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); close(file.id); }}><X size={12} /></StudioButton>
-                  </Tabs.Trigger>
-                ))}
-              </Tabs.List>
-              <StudioButton
-                type="button"
-                className="studio-icon"
-                aria-label="收起文件面板"
-                onClick={() => workspace.setOpen(false)}
-              >
-                <X size={16} />
-              </StudioButton>
-            </div>
-            <Tabs.Content value="files" className="studio-file-list">
-              <div className="studio-file-toolbar">
-                <span>AI 文件产物 · {artifacts.length}</span>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <StudioButton type="button">排序</StudioButton>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="xixiDropdownPopup">
-                    {[
-                      ["updated", "更新时间"],
-                      ["name", "文件名"],
-                      ["size", "大小"],
-                    ].map(([value, label]) => (
-                      <DropdownMenuItem
-                        key={value}
-                        onSelect={() => workspace.setSort(value)}
-                      >
-                        {label}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <StudioButton
-                  type="button"
-                  className="studio-icon"
-                  aria-label="切换文件展示方式"
-                  onClick={() => workspace.setGrid(!workspace.grid)}
-                >
-                  {workspace.grid ? (
-                    <List size={16} />
-                  ) : (
-                    <LayoutGrid size={16} />
-                  )}
-                </StudioButton>
-                <StudioButton
-                  type="button"
-                  className="studio-icon"
-                  aria-label="刷新文件列表"
-                  onClick={() => void workspace.refresh()}
-                >
-                  <RefreshCw
-                    size={15}
-                    className={workspace.loading ? "studio-spin" : ""}
-                  />
-                </StudioButton>
-              </div>
-
-              {!artifacts.length && !workspace.error && (
-                <p className="studio-file-empty">
-                  {workspace.loading
-                    ? "正在加载文件…"
-                    : "当前会话暂无 AI 文件产物。"}
-                </p>
-              )}
-              <div className={workspace.grid ? "studio-file-grid" : ""}>
-                {artifacts.map((file) => (
-                  <FileCard key={file.id} file={file} />
-                ))}
-              </div>
-            </Tabs.Content>
-            {workspace.tabs.map((file) => (
-              <Tabs.Content
-                forceMount
-                hidden={workspace.active !== file.id}
-                value={file.id}
-                key={file.id}
-                className="studio-preview-tab"
-              >
-                <FilePreview
-                  file={file}
-                  active={workspace.active === file.id}
-                />
-              </Tabs.Content>
-            ))}
-          </Tabs.Root>
-        </aside>
-      )}
-    </>
-  );
+export function FilePanel({expert}:{expert?:ReactNode}) {
+  const workspace=useFiles();
+  const artifacts=workspace.files.filter(file=>file.origin==='artifact').sort((a,b)=>workspace.sort==='name'?a.name.localeCompare(b.name):workspace.sort==='size'?b.size-a.size:b.updated_at.localeCompare(a.updated_at));
+  const preview=workspace.tabs.find(file=>file.id===workspace.active);
+  const sorting=<DropdownMenu><DropdownMenuTrigger asChild><StudioButton className="iconButton" aria-label="产物排序"><ArrowDownUp size={16}/></StudioButton></DropdownMenuTrigger><DropdownMenuContent className="xixiDropdownPopup">{[['updated','更新时间'],['name','文件名'],['size','大小']].map(([value,label])=><DropdownMenuItem key={value} onSelect={()=>workspace.setSort(value)}>{label}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>;
+  const content=preview?<><div className={workspaceStyles.previewBack}><StudioButton className="iconButton" aria-label="返回产物列表" onClick={()=>workspace.setActive('files')}><ArrowLeft size={16}/></StudioButton><span>{preview.name}</span></div><div className={workspaceStyles.preview}><FilePreview file={preview} active={workspace.panelTab==='artifacts'}/></div></>:<ConversationArtifacts items={artifacts} getName={file=>file.name} getKey={file=>file.id} renderItem={file=><FileCard file={file} artifact/>} loading={workspace.loading} error={workspace.error} grid={workspace.grid} onGridChange={workspace.setGrid} onRefresh={()=>void workspace.refresh()} tools={sorting}/>;
+  return <>
+    <AlertDialog.Root open={!!workspace.deleting} onOpenChange={open=>{if(!open)workspace.setDeleting(null);}}><AlertDialog.Portal><AlertDialog.Overlay className="studio-dialog-overlay"/><AlertDialog.Content className="studio-confirm"><AlertDialog.Title>确认删除此文件？</AlertDialog.Title><AlertDialog.Description>删除后将无法查看或使用。历史消息中的卡片会保留。</AlertDialog.Description><div><AlertDialog.Cancel asChild><StudioButton>取消</StudioButton></AlertDialog.Cancel><StudioButton className="danger" onClick={()=>void workspace.confirmDelete()}>确认删除</StudioButton></div></AlertDialog.Content></AlertDialog.Portal></AlertDialog.Root>
+    <ConversationSidebar onClose={()=>workspace.setOpen(false)} open={workspace.open} tab={workspace.panelTab} onTab={workspace.setPanelTab} width={workspace.width} onWidth={workspace.setWidth} count={artifacts.length} expert={expert} artifacts={content}/>
+  </>;
 }
