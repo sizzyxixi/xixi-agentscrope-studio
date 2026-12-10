@@ -22,7 +22,7 @@ def main():
         try:response=urlopen(Request(args.base+path,data=body,headers=headers,method=method),timeout=40)
         except HTTPError as error:response=error
         value=json.loads(response.read())
-        if response.status!=expected:raise RuntimeError('Unexpected status '+str(response.status)+' for '+method+' '+path)
+        if response.status!=expected:raise RuntimeError('Unexpected status '+str(response.status)+' for '+method+' '+path+' detail='+str(value.get('detail',''))[:300])
         return value
     try:
         request('/api/console/teams',expected=401)

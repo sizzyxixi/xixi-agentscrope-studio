@@ -39,8 +39,35 @@ def probe(base,commit):
         with urlopen(base+route,timeout=20) as response:
             if response.status!=200:raise RuntimeError('Unhealthy route: '+route)
     print('PASS candidate Web routes and source revision',flush=True)
+def web_fingerprint(source):
+    digest=hashlib.sha256()
+    for relative in ('app','components','lib','public','vendor/agentscope-web-ui','scripts'):
+        for path in sorted((source/relative).rglob('*')):
+            if not path.is_file() or path.is_symlink():continue
+            name=str(path.relative_to(source))
+            if any(part in ('node_modules','dist','__pycache__') for part in path.relative_to(source).parts) or path.name.endswith('.tsbuildinfo'):continue
+            if name=='public/release.json' or name.startswith(('public/agentscope-admin/','public/operations-demo/ui/','public/pdfjs/')):continue
+            digest.update(name.encode());digest.update(path.read_bytes())
+    for name in ('package.json','package-lock.json','next.config.ts','tsconfig.json','postcss.config.mjs','vite.config.ts'):
+        path=source/name
+        if path.exists():digest.update(name.encode());digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+PREVIEW_APP = """from contextlib import asynccontextmanager
+from service.main import app, platform_catalog
+@asynccontextmanager
+async def candidate_lifespan(app):
+    await platform_catalog.prepare_schema()
+    await platform_catalog.seed()
+    try:
+        yield
+    finally:
+        await platform_catalog.close()
+app.router.lifespan_context = candidate_lifespan
+"""
+
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('source',type=Path);parser.add_argument('--commit',required=True);parser.add_argument('--phase',choices=('prepare','activate'),required=True);args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('source',type=Path);parser.add_argument('--commit',required=True);parser.add_argument('--reuse-web-image');parser.add_argument('--phase',choices=('prepare','activate'),required=True);args=parser.parse_args()
     source=args.source.resolve();folder=source.parent;release=folder.name
     if source.name!='source' or folder.parent!=Path('/opt/moonclaw/releases') or not re.fullmatch(r'[\w.-]{2,80}',release) or not re.fullmatch(r'[a-f0-9]{40}',args.commit):raise ValueError('Invalid release source or commit')
     spec=importlib.util.spec_from_file_location('agent_migrations',source/'deploy/ecs/migrate-agent-experience.py');migration=importlib.util.module_from_spec(spec);spec.loader.exec_module(migration)
@@ -59,7 +86,22 @@ def main():
         dockerfile=folder/'Dockerfile.backend'
         dockerfile.write_text('FROM '+plan['previous_backend']+'\nWORKDIR /app\nCOPY service ./service\nCOPY docs ./docs\nCOPY README.md ./README.md\nLABEL org.opencontainers.image.revision="'+args.commit+'"\n')
         run('docker','build','-f',str(dockerfile),'-t',backend,str(source))
-        dockerfile=folder/'Dockerfile.web';text=(source/'deploy/railway/Dockerfile.web').read_text().replace('ENV NEXT_TELEMETRY_DISABLED=1','ENV NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS="--max-old-space-size=1024"',1)
+        dockerfile=folder/'Dockerfile.web'
+        if args.reuse_web_image:
+            prefix='agentscope-ecs-web:'
+            if not args.reuse_web_image.startswith(prefix):raise ValueError('Invalid Web image')
+            old_release=args.reuse_web_image[len(prefix):]
+            if not re.fullmatch(r'[\w.-]{2,80}',old_release):raise ValueError('Invalid Web release')
+            old_source=Path('/opt/moonclaw/releases')/old_release/'source'
+            if not old_source.exists() or web_fingerprint(old_source)!=web_fingerprint(source):raise RuntimeError('Frontend sources changed; a full Web build is required')
+            old_metadata=json.loads((old_source/'public/release.json').read_text())
+            old_revision=output('docker','image','inspect','--format','{{index .Config.Labels "org.opencontainers.image.revision"}}',args.reuse_web_image)
+            if old_revision!=old_metadata['commit']:raise RuntimeError('Web image provenance mismatch')
+            text='FROM '+args.reuse_web_image+'\nUSER root\nCOPY public/release.json /app/public/release.json\nUSER app\n'
+            plan['web_content_commit']=old_revision;plan['web_fingerprint']=web_fingerprint(source)
+            plan_file.write_text(json.dumps(plan,indent=2)+'\n')
+        else:
+            text=(source/'deploy/railway/Dockerfile.web').read_text().replace('ENV NEXT_TELEMETRY_DISABLED=1','ENV NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS="--max-old-space-size=1024"',1)
         text+='\nLABEL org.opencontainers.image.revision="'+args.commit+'"\n';dockerfile.write_text(text)
         run('docker','build','-f',str(dockerfile),'-t',web,str(source))
         # The production database is untouched during candidate validation.
@@ -68,6 +110,7 @@ def main():
         preview_db='agent_preview_'+args.commit[:12];backend_name='agent-preview-backend-'+args.commit[:12];web_name='agent-preview-web-'+args.commit[:12]
         if psql('postgres',"SELECT datname FROM pg_database WHERE datname='"+preview_db+"'"):raise RuntimeError('Preview database already exists')
         preview_env=folder/'preview.env';data=folder/'preview-data';data.mkdir(mode=0o700)
+        preview_entry=folder/'agent_release_preview.py';preview_entry.write_text(PREVIEW_APP)
         psql('postgres','CREATE DATABASE '+preview_db)
         try:
             with backup.open('rb') as stream:run('docker','exec','-i',DB,'pg_restore','-U','postgres','-d',preview_db,stdin=stream,stdout=subprocess.DEVNULL)
@@ -75,7 +118,7 @@ def main():
             environment=json.loads(output('docker','inspect','--format','{{json .Config.Env}}','agentscope-ecs-backend-1'))
             values=dict(item.split('=',1) for item in environment if '=' in item);url=urlsplit(values['DATABASE_URL']);preview_url=urlunsplit((url.scheme,url.netloc,'/'+preview_db,url.query,url.fragment))
             preview_env.write_text('DATABASE_URL='+preview_url+'\nAGENTSCOPE_SERVERLESS=0\n');preview_env.chmod(0o600)
-            run('docker','create','--name',backend_name,'--network','agentscope-ecs_default','--env-file','/opt/moonclaw/config/backend.env','--env-file',str(preview_env),'-v',str(data)+':/data:Z',backend,'python','-m','uvicorn','service.main:app','--host','0.0.0.0','--port','8790','--lifespan','off',stdout=subprocess.DEVNULL)
+            run('docker','create','--name',backend_name,'--network','agentscope-ecs_default','--env-file','/opt/moonclaw/config/backend.env','--env-file',str(preview_env),'-v',str(data)+':/data:Z','-v',str(preview_entry)+':/app/agent_release_preview.py:ro,Z',backend,'python','-m','uvicorn','agent_release_preview:app','--host','0.0.0.0','--port','8790',stdout=subprocess.DEVNULL)
             run('docker','network','connect','moonclaw-db_default',backend_name);run('docker','start',backend_name,stdout=subprocess.DEVNULL)
             run('docker','run','-d','--name',web_name,'--network','agentscope-ecs_default','-e','AGENTSCOPE_SERVICE_URL=http://'+backend_name+':8790','-p','127.0.0.1::8080',web,stdout=subprocess.DEVNULL)
             port=output('docker','port',web_name,'8080/tcp').split(':')[-1];base='http://127.0.0.1:'+port
