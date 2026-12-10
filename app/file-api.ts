@@ -1,3 +1,4 @@
+export const MAX_MESSAGE_ATTACHMENTS = 20;
 export type StudioFile = {
   id: string;
   session_id: string;
@@ -43,3 +44,12 @@ export const fileSize = (bytes: number) =>
     : bytes >= 1e3
       ? `${(bytes / 1e3).toFixed(1)} KB`
       : `${bytes} B`;
+
+/** Shared upload route keeps attachment format and size rules on the same server validator. */
+export function uploadConversationAttachment(token: string, sessionId: string, file: File, signal?: AbortSignal) {
+  const form = new FormData();
+  form.append("session_id", sessionId);
+  form.append("file", file);
+  if ((file as File & { studioFolder?: boolean }).studioFolder) form.append("folder", "true");
+  return fileJson<{ file: StudioFile }>(token, "upload", { method: "POST", body: form, signal });
+}

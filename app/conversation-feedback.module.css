@@ -19,3 +19,27 @@
 .submit.submit { width:100%; min-height:42px; border:0; border-radius:24px; background:#5414f5; color:white; font-size:15px; font-weight:500; }
 .submit.submit:hover { background:#4510d3; }
 @media(max-width:600px) { .body { padding:18px; } .replyActions { gap:8px; } }
+.attachments { margin-top:10px; font-size:13px; }
+.attachments ul { list-style:none; padding:0; margin:0; max-height:180px; overflow:auto; }
+.attachments li { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
+.attachmentName { min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.attachments small { color:var(--muted); }
+.attachmentStatus.attachmentStatus { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; min-height:28px; padding:0; border:0; background:transparent; }
+.attachmentError.attachmentError { color:#c63848; }
+.attachmentSpinner { animation:attachmentSpin 1s linear infinite; }
+@keyframes attachmentSpin { to { transform:rotate(360deg); } }
+.imageFeedback { position:absolute; top:8px; right:8px; opacity:0; visibility:hidden; }
+.imageFeedbackHost { position:relative; }
+.imageFeedbackHost:hover .imageFeedback,.imageFeedbackHost:focus-within .imageFeedback { opacity:1; visibility:visible; }
+@media(hover:none) { .imageFeedback { opacity:1; visibility:visible; } }
+
+.feedbackInput { position:relative; border:1px solid var(--line); border-radius:16px; background:var(--surface); overflow:hidden; }
+.feedbackInput:focus-within { border-color:#5414f5; box-shadow:0 0 0 2px #5414f51a; }
+.feedbackInput:has(textarea[aria-invalid="true"]) { border-color:#e05260; }
+.feedbackInput textarea { display:block; border:0; border-radius:0; background:transparent; box-shadow:none; outline:none; resize:vertical; padding:14px; margin:0; }
+.feedbackInput textarea:focus { outline:none; box-shadow:none; }
+.inputToolbar { display:flex; align-items:center; padding:4px 10px 10px; }
+.uploadIcon.uploadIcon { display:flex; align-items:center; justify-content:center; width:32px; height:32px; min-height:32px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--muted); }
+.uploadIcon.uploadIcon:hover { background:var(--soft); color:var(--ink); }
+.feedbackInput.dragging { border:1px dashed #5414f5; background:#f7f3ff; box-shadow:0 0 0 3px #5414f514; }
+.dropHint { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; border-radius:inherit; background:color-mix(in srgb,var(--surface) 90%,transparent); color:#5414f5; font-size:14px; pointer-events:none; }

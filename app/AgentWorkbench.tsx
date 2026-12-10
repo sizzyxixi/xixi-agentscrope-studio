@@ -3,7 +3,7 @@ import { backgroundErrorMessage } from "../lib/console-api";
 import { randomId } from '../lib/browser-id';
 import sidebarStyles from "./sidebar.module.css";
 import { ConversationFeedbackContext, ConversationFeedbackDialog } from "./ConversationFeedback";
-import type { FeedbackTarget } from "./conversation-feedback-store";
+import type { FeedbackTarget, FeedbackImage } from "./conversation-feedback-store";
 import { Flag } from "lucide-react";
 import { TaskModeTabs } from "./TaskModeTabs";
 import { AccountMenu } from "./AccountMenu";
@@ -1555,8 +1555,8 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
 
   const [assetNavOpen, setAssetNavOpen] = useState(true);
 
-  const [feedbackRequest, setFeedbackRequest] = useState<{target:FeedbackTarget;messageId?:string;accountId:string;mode:"dislike"|"report"}|null>(null);
-  const reportFeedback = (target:FeedbackTarget,messageId?:string,mode:"dislike"|"report"="report") => setFeedbackRequest({target,messageId,mode,accountId:currentUser?.id??"guest"});
+  const [feedbackRequest, setFeedbackRequest] = useState<{target:FeedbackTarget;messageId?:string;accountId:string;mode:"dislike"|"report";image?:FeedbackImage}|null>(null);
+  const reportFeedback = (target:FeedbackTarget,messageId?:string,mode:"dislike"|"report"="report",image?:FeedbackImage) => setFeedbackRequest({target,messageId,mode,image,accountId:currentUser?.id??"guest"});
   const reportSession = async (session:Session) => {
     const epoch = accountEpochRef.current;
     try {
@@ -2126,7 +2126,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
         </StudioOverlay>
       )}
     </main>
-    {feedbackRequest && feedbackRequest.accountId === (currentUser?.id??"guest") && <ConversationFeedbackDialog key={`${currentUser?.id}:${feedbackRequest.target.sessionId}:${feedbackRequest.messageId??"session"}:${feedbackRequest.mode}`} target={feedbackRequest.target} messageId={feedbackRequest.messageId} accountId={feedbackRequest.accountId} mode={feedbackRequest.mode} onClose={()=>setFeedbackRequest(null)}/>}
+    {feedbackRequest && feedbackRequest.accountId === (currentUser?.id??"guest") && <ConversationFeedbackDialog key={`${currentUser?.id}:${feedbackRequest.target.sessionId}:${feedbackRequest.messageId??"session"}:${feedbackRequest.mode}:${feedbackRequest.image?.id??""}`} target={feedbackRequest.target} messageId={feedbackRequest.messageId} accountId={feedbackRequest.accountId} token={authToken} image={feedbackRequest.image} mode={feedbackRequest.mode} onClose={()=>setFeedbackRequest(null)}/>}
     </ConversationFeedbackContext.Provider>
   );
 }
