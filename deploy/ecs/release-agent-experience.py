@@ -151,6 +151,7 @@ def main():
         expected['services'][name]['image']=image;expected['services'][name]['build']['context']=str(source)
     if expected!=updated:raise RuntimeError('Unexpected production configuration change')
     run('/opt/moonclaw/database/backup-database.sh')
+    activation_backup=max(Path('/opt/moonclaw/database/backups').glob('agentscope-*.dump'),key=lambda path:path.stat().st_mtime)
     migration.apply(source,'agentscope')
     try:
         if sha(COMPOSE)!=plan['compose_sha256']:raise RuntimeError('Compose changed before activation')
@@ -166,7 +167,7 @@ def main():
         COMPOSE.write_text(previous);COMPOSE.chmod(0o600)
         run(*compose(COMPOSE,'up','-d','--no-deps','backend','web'))
         print('ROLLBACK restored previous application images; additive schema preserved',flush=True);raise
-    result={**json.loads(prepared.read_text()),'activated_at':datetime.datetime.utcnow().isoformat()+'Z','web':web,'backend':backend,'previous_web':plan['previous_web'],'previous_backend':plan['previous_backend']}
+    result={**json.loads(prepared.read_text()),'candidate_backup':json.loads(prepared.read_text())['backup'],'backup':str(activation_backup),'activated_at':datetime.datetime.utcnow().isoformat()+'Z','web':web,'backend':backend,'previous_web':plan['previous_web'],'previous_backend':plan['previous_backend']}
     (folder/'release.json').write_text(json.dumps(result,indent=2)+'\n')
     print('RELEASE_SUCCESS '+release+' '+args.commit,flush=True)
 if __name__=='__main__':main()

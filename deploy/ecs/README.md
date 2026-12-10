@@ -1,6 +1,16 @@
 # 阿里云 ECS 数据库与应用部署
 
-## 最近一次生产发布（2026-12-08）
+## 最近一次生产发布（2026-12-10）
+
+- 用户端：<https://xixistudio.shop/>；Web 与后端版本：`20261210-agents-7dee431be8b0`；应用源码提交：`7dee431be8b0abb20dd8c955517c4533f0b6ed3f`。功能合入 PR #5，候选环境修复 PR #6。
+- 统一会话页头、消息和可拖动侧栏；新建智能体支持在同一弹窗中导入分享链接或填写名称、头像与描述。自定义技能支持 MD/ZIP 导入、从对话整理，以及按会话独立固定、替换和取消固定；固定规则进入该会话每轮的业务指令，不扩大工具权限。
+- 智能体技能、工具、定时任务和记忆侧栏、分享范围、团队审批及安装演示随本次发布。浏览器内创建/安装智能体与训练剧本仍包含既有 Demo 状态；后端技能导入、会话固定规则、团队访问和记忆审批提供真实持久化 API。
+- 应用三份增量迁移：新增八张表及会话归档列，沿用 `agentscope_app` 的后端 RLS 策略；原有账号、会话、文件和模型配置保留。数据库、代理及独立意图应用容器未替换。
+- 453 项前端测试、365 项隔离后端测试及两项候选发布回归通过；类型检查、生产构建通过，lint 0 错误、28 项已有警告。Linux 生产依赖审计未报告漏洞。候选库与生产均验证 MD/ZIP 附属文件、会话固定隔离/替换/取消、归档及跨账号权限；生产登录、普通账号权限、加密文件读写验收通过，测试账号已清理，未调用付费模型。
+- 发布目录：`/opt/moonclaw/releases/20261210-agents-7dee431be8b0`。生产切换前备份：`/opt/moonclaw/database/backups/agentscope-20261210T051220Z.dump`；候选验证前备份另行保留。
+- 回滚配置：发布目录下 `previous-compose.yml`；原 Web 镜像 `agentscope-ecs-web:20261208-all-local-01`，原后端镜像 `agentscope-ecs-backend:20261112-ecs-01`。恢复配置后仅重建 `backend web`；保留本次兼容的增量表和列，不删除业务数据。
+
+## 用户反馈发布（2026-12-08）
 
 - 运营端：<https://xixistudio.shop/operations>；用户端：<https://xixistudio.shop/>；Web 版本：`20261208-feedback-6ddbaf6fa21f`，源码提交：`6ddbaf6fa21f72101c8eef3cea46f058fdfbce99`，功能 PR：<https://github.com/sizzyxixi/xixi-agentscrope-studio/pull/1>。
 - 回复点踩支持原因多选、必填问题描述和可选日志；菜单入口为「问题反馈」。日志勾选项为「上传问题日志，帮助排查问题」，默认未选中，不显示 tooltip。
