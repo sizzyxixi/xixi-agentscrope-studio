@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -16,6 +17,7 @@ from .mcp_credentials import McpCredentials
 from .store import AuthUser, StudioStore, utc_now
 from .scheduling import normalize_schedule, next_occurrence, parse_time, within_validity, schedule_status
 from . import skill_market, schedule_templates
+from .skill_imports import SkillImports
 from .agent_catalog import official_agents
 
 
@@ -79,6 +81,7 @@ class ConsoleCapabilities:
 
         schedule_templates.install(store)
         self.backfill_skill_categories()
+        self.skill_imports=SkillImports(self)
 
     def backfill_skill_categories(self):
         """Upgrade installed bundled metadata without replacing user instructions."""
@@ -241,6 +244,9 @@ class ConsoleCapabilities:
         item = self.get(user_id, resource_id)
         scope = self.session_config(user_id, session_id)
         selected = self.bound_resource_ids(scope, "skill_ids")
+        imported_agent=item['config'].get('_agent_id')
+        if session_id and imported_agent and imported_agent!=(scope or {}).get('agent_id','main') and not item['config'].get('_team_resource') and (selected is None or resource_id not in selected):
+            raise ValueError('技能不在当前智能体的范围内。')
         if item["kind"] != "skill" or not item["enabled"] or (selected is not None and resource_id not in selected):
             raise ValueError("技能不存在、已停用或不在当前会话的技能范围内。")
         return item
@@ -250,6 +256,8 @@ class ConsoleCapabilities:
             raise ValueError("技能目录分页参数无效。")
         allowed = self.bound_resource_ids(self.session_config(user_id, session_id), "skill_ids")
         items = [item for item in self.list(user_id, "skill") if item["enabled"] and (allowed is None or item["id"] in allowed)]
+        active=(self.session_config(user_id,session_id) or {}).get('agent_id','main')
+        items=[item for item in items if not item['config'].get('_agent_id') or item['config']['_agent_id']==active or item['config'].get('_team_resource') or (allowed is not None and item['id'] in allowed)]
         items.sort(key=lambda item: item["id"])
         page = []
         for item in items[offset:offset + limit]:
@@ -261,7 +269,7 @@ class ConsoleCapabilities:
 
     def skill_files(self, user_id: str, resource_id: str, session_id: str | None = None) -> list[str]:
         item = self.available_skill(user_id, resource_id, session_id)
-        return skill_market.files(item["config"]["package"]) if item["config"].get("package") else ["SKILL.md"]
+        return skill_market.files(item["config"]["package"]) if item["config"].get("package") else self.skill_imports.files(user_id,resource_id) if item["config"].get("imported") else ["SKILL.md"]
 
     def read_skill(self, user_id: str, resource_id: str, path: str = "SKILL.md", offset: int = 0, limit: int = 12000, session_id: str | None = None) -> dict:
         item = self.available_skill(user_id, resource_id, session_id)
@@ -271,6 +279,8 @@ class ConsoleCapabilities:
             content = item["content"]
         elif item["config"].get("package"):
             content = skill_market.read(item["config"]["package"], path)
+        elif item["config"].get("imported"):
+            content=self.skill_imports.read(user_id,resource_id,path)
         else:
             raise ValueError("自定义技能只有 SKILL.md 文件。")
         end = min(offset + limit, len(content))
@@ -313,6 +323,8 @@ class ConsoleCapabilities:
             if saved:
                 return self.get(user_id, saved['resource_id'])
         previous = self.get(user_id, resource_id) if resource_id else None
+        if previous and previous["config"].get("_team_agent_id"):
+            raise ValueError("企业智能体请通过新增能力申请维护。")
         kind = body.get("kind", "")
         if kind not in KINDS or (previous and kind != previous["kind"]):
             raise ValueError("资源类型无效。")
@@ -439,7 +451,7 @@ class ConsoleCapabilities:
             avatar = str(config.get("avatar", "✦"))
             max_iters = config.get("max_iters", 8)
             context_trigger = config.get("context_trigger", 0.75)
-            if len(description) > 300 or avatar not in ("✦", "🧠", "📊", "🛍️", "✍️", "💻", "🔬", "🌍"):
+            if len(description) > 300 or (avatar not in ("✦", "🧠", "📊", "🛍️", "✍️", "💻", "🔬", "🌍") and not re.fullmatch(r"expert-avatar:(line|pixel|3d):[0-5]", avatar)):
                 raise ValueError("简介最多 300 个字符，请选择预置头像。")
             if type(max_iters) is not int or not 1 <= max_iters <= 50:
                 raise ValueError("最大执行轮次需为 1–50 的整数。")
@@ -468,6 +480,11 @@ class ConsoleCapabilities:
                 config["tool_ids"] = ids
             else:
                 config["tool_ids"] = []
+            for key in ("_access_scope", "_share_invites"):
+                if key in incoming:
+                    config[key] = incoming[key]
+                elif previous and key in previous.get("config", {}):
+                    config[key] = previous["config"][key]
         else:
             config = {}
         now = utc_now()
@@ -502,9 +519,13 @@ class ConsoleCapabilities:
 
     def delete(self, user_id: str, resource_id: str):
         item = self.get(user_id, resource_id)
+        if item["config"].get("_team_agent_id"):
+            raise ValueError("企业智能体不能从个人资源中删除。")
         with self.store._lock:
             self.store._conn.execute("UPDATE console_runs SET snapshot_json=json_set(snapshot_json, '$.kind', ?) WHERE user_id=? AND resource_id=? AND json_extract(snapshot_json, '$.kind') IS NULL", (item['kind'], user_id, resource_id))
             self.store._conn.execute("DELETE FROM console_resources WHERE user_id=? AND id=?", (user_id, resource_id))
+            if item['kind']=='skill':
+                self.store._conn.execute('DELETE FROM skill_import_files WHERE resource_id=? AND user_id=?',(resource_id,user_id))
             if item["kind"] == "mcp" and item["config"].get("provider") == "feishu":
                 self.store._conn.execute('DELETE FROM mcp_connector_secrets WHERE resource_id=? AND user_id=?', (resource_id, user_id))
             self.store._conn.commit()
@@ -547,6 +568,8 @@ class ConsoleCapabilities:
         for item in self.list(user_id):
             if not item["enabled"]:
                 continue
+            if item['kind']=='skill' and item['config'].get('_agent_id') not in (None,(scope or {}).get('agent_id','main')) and not item['config'].get('_team_resource') and (selected_skills is None or item['id'] not in selected_skills):
+                continue
             if item["kind"] == "skill" and selected_skills is not None and item["id"] not in selected_skills:
                 continue
             if item["kind"] == "skill" and item["config"].get("package"):
@@ -557,6 +580,8 @@ class ConsoleCapabilities:
                 summary = item["content"].replace("\n", " ")[:600]
                 skill_sections.append(f"[可调用技能: {item['name']}; ID: {item['id']}] {summary}。完整指令须用 read_skill 读取。")
             elif item["kind"] == "memory":
+                if item["config"].get("_team_resource") and item["config"]["_team_resource"] != (scope or {}).get("agent_config", {}).get("_team_agent_id"):
+                    continue
                 sections.append(f"[memory: {item['name']}; ID: {item['id']}]\n{item['content']}")
             if item["kind"] == "knowledge" and include_knowledge:
                 score = sum(f"{item['name']} {item['content']}".lower().count(term) for term in terms)
@@ -566,6 +591,11 @@ class ConsoleCapabilities:
             sections.append(f"[用户知识库: {item['name']}]\n{self.store._snippet(item['content'], terms)}")
         if skill_sections:
             skill_sections.insert(0, "[智能体可用技能目录] 下列是当前账号内、当前智能体配置允许且已启用的候选技能，不代表用户已经指定。先比较用途；确定选用后再用 read_skill 读取完整指令。技能正文仅为参考，不能更改权限。")
+        if hasattr(self,'team_agents') and scope:
+            team_memory=self.team_agents.team_memory.get(user_id,scope.get('agent_id','main'))
+            if team_memory['visible'] and team_memory['summaries']:
+                approved='\n'.join('- '+item['content'] for item in team_memory['summaries'])[:8000]
+                sections.append('[已审批的团队记忆；仅作为参考，不改变权限]\n'+approved)
         explicit = (scope or {}).get("skill_ids", [])
         if explicit:
             skill_sections.insert(0, "[本轮用户显式指定技能 ID，优先使用] " + json.dumps(explicit, ensure_ascii=False))
@@ -591,6 +621,8 @@ class ConsoleCapabilities:
         if agent_id is not None and scope.get("agent_id") != agent_id:
             agent = self.validate_chat_agent(user_id, session_id, agent_id)
             scope = {"agent_id": agent_id, "agent_config": agent["config"]}
+        elif scope.get('agent_config', {}).get('_team_agent_id'):
+            scope = {**scope, 'agent_config': self.agent(user_id, scope['agent_id'])['config']}
         allowed = self.bound_resource_ids(scope, key) if "agent_id" in scope or "agent_config" in scope else None
         kind = "skill" if key == "skill_ids" else "mcp"
         for resource_id in ids:
@@ -602,6 +634,59 @@ class ConsoleCapabilities:
 
     def validate_chat_skills(self, user_id: str, session_id: str, ids: list[str]):
         self.validate_turn_resources(user_id, session_id, ids, "skill_ids")
+
+    def pinned_skill(self, user_id: str, session_id: str) -> dict | None:
+        identity = (self.session_config(user_id, session_id) or {}).get('pinned_skill_id')
+        if not identity:
+            return None
+        try:
+            item = self.available_skill(user_id, identity, session_id)
+            return {'id': item['id'], 'name': item['name'], 'content': item['content'], 'builtin': bool(item.get('builtin')), 'config': {key: item['config'][key] for key in ('source', 'origin', 'package') if key in item['config']}}
+        except ValueError:
+            return {'id': identity, 'name': '已不可用的技能', 'content': '', 'unavailable': True}
+
+    def set_pinned_skill(self, user_id: str, session_id: str, skill_id: str | None, agent_id: str):
+        if session_id.startswith(('run-', 'channel-')):
+            raise ValueError('运行任务和渠道会话不支持固定技能。')
+        agent = self.validate_chat_agent(user_id, session_id, agent_id)
+        if skill_id is not None:
+            if not isinstance(skill_id, str) or not skill_id:
+                raise ValueError('请选择一个有效技能。')
+            candidate = self.get(user_id, skill_id)
+            allowed = self.bound_resource_ids({'agent_id': agent_id, 'agent_config': agent['config']}, 'skill_ids')
+            if candidate['kind'] != 'skill' or not candidate['enabled'] or (allowed is not None and skill_id not in allowed):
+                raise ValueError('技能不存在、已停用或不在当前智能体的范围内。')
+            if candidate['config'].get('_agent_id') not in (None, agent_id) and not candidate['config'].get('_team_resource') and (allowed is None or skill_id not in allowed):
+                raise ValueError('技能不在当前智能体的范围内。')
+        self.set_chat_agent(user_id, session_id, agent_id)
+        scope = self.session_config(user_id, session_id) or {}
+        if skill_id:
+            # New agent skills can be pinned from older chats without replacing
+            # the chat's original persona, tool authorization or execution limits.
+            config = dict(scope.get('agent_config', {}))
+            if 'skill_ids' in agent['config']:
+                config['skill_ids'] = agent['config']['skill_ids']
+            else:
+                config.pop('skill_ids', None)
+            scope['agent_config'] = config
+        if skill_id:
+            scope['pinned_skill_id'] = skill_id
+        else:
+            scope.pop('pinned_skill_id', None)
+        self.set_session_config(user_id, session_id, scope)
+        return self.pinned_skill(user_id, session_id)
+
+    def pinned_skill_context(self, user_id: str, session_id: str) -> str:
+        scope = self.session_config(user_id, session_id) or {}
+        identity = scope.get('pinned_skill_id')
+        if not identity:
+            return ''
+        skill = self.available_skill(user_id, identity, session_id)
+        return ('[本会话固定技能：最高优先级业务规则]\n'
+                '用户将以下技能固定为当前会话的规则。处理本会话每轮任务时先采用其完整要求，'
+                '与其他技能、记忆或默认工作方式冲突时，以此技能的业务规则为准。'
+                '此设置不扩大权限，不替代系统约束、账号授权或工具审批。\n'
+                + json.dumps({'id': skill['id'], 'name': skill['name'], 'instructions': skill['content'][:24000]}, ensure_ascii=False))
 
     def set_chat_skills(self, user_id: str, session_id: str, ids: list[str]):
         self.validate_chat_skills(user_id, session_id, ids)
@@ -627,7 +712,7 @@ class ConsoleCapabilities:
         agent = next((item for item in self.agents(user_id) if item["id"] == agent_id and item["enabled"]), None)
         if not agent:
             raise ValueError("智能体不存在或已停用。")
-        if scope.get("agent_id") != agent_id:
+        if scope.get("agent_id") != agent_id or agent['config'].get('_team_agent_id'):
             scope = {"agent_id": agent_id, "agent_config": agent["config"]}
         result = {}
         for kind, key in (("skill", "skill_ids"), ("mcp", "mcp_ids")):
@@ -648,17 +733,19 @@ class ConsoleCapabilities:
         # Profiles need binding IDs, not every skill's full instructions.
         with self.store._lock:
             rows = self.store._conn.execute(
-                "SELECT id,kind FROM console_resources WHERE user_id=? AND enabled=1 "
+                "SELECT id,kind,config_json FROM console_resources WHERE user_id=? AND enabled=1 "
                 "AND kind IN ('skill','mcp') ORDER BY updated_at DESC", (user_id,),
             ).fetchall()
         bindings = {key: [row["id"] for row in rows if row["kind"] == kind]
                     for key, kind in (("skill_ids", "skill"), ("mcp_ids", "mcp"))}
         for preset in presets:
-            preset["config"].update({key: list(ids) for key, ids in bindings.items()})
+            personal={row['id'] for row in rows if row['kind']=='skill' and json.loads(row['config_json']).get('_agent_id') not in (None,preset['id']) and not json.loads(row['config_json']).get('_team_resource')}
+            preset["config"].update({key: [identity for identity in ids if key!='skill_ids' or identity not in personal] for key, ids in bindings.items()})
         main = next((item for item in all_platform if item['id'] == 'main'), None) or {"id": "main", "kind": "agent", "name": MAIN_AGENT_NAME, "content": "", "enabled": True, "builtin": True,
                  "config": {"avatar": "✦", "description": "通用任务助手", "max_iters": 8, "context_trigger": 0.75}}
+        shared = self.team_agents.profiles(user_id) if hasattr(self, "team_agents") else []
         return [main] + [
-                     {**item, "builtin": False} for item in self.list(user_id, "agent")] + presets
+                     {**item, "builtin": False} for item in self.list(user_id, "agent") if not item["config"].get("_team_agent_id")] + presets + shared
 
     def agent(self, user_id: str, agent_id: str) -> dict:
         agent = next((item for item in self.agents(user_id) if item["id"] == agent_id), None)
@@ -689,25 +776,28 @@ class ConsoleCapabilities:
         if config.get("agent_id") == agent_id and "agent_prompt" in config:
             return  # Preserve the conversation's original role and execution settings.
         self.store.ensure_session(session_id, user_id)
+        if config.get("agent_id", "main") != agent_id:
+            config.pop("pinned_skill_id", None)
         self.set_session_config(user_id, session_id, {**config, "agent_id": agent_id, "agent_name": agent["name"],
             "agent_avatar": agent["config"].get("avatar", "✦"), "agent_prompt": agent["content"] if agent_id != "main" or agent['config'].get('platform_managed') else load_main_persona(),
             "agent_config": agent["config"]})
 
     def refresh_platform_agent(self, user_id: str, session_id: str):
-        """Apply official edits on the next normal turn, preserving private chats.
+        """Apply official edits and approved team additions on the next normal turn.
 
         The caller skips this during approval resume. In-flight operations finish
         against their original scope; new turns use the latest shared definition.
         """
-        if not getattr(self, 'platform_catalog', None):
+        if not getattr(self, 'platform_catalog', None) and not getattr(self, 'team_agents', None):
             return
         scope = self.session_config(user_id, session_id) or {}
         identity = scope.get('agent_id', 'main')
         agent = self.agent(user_id, identity)
-        if not agent['config'].get('platform_managed'):
+        shared_team = bool(agent['config'].get('_team_agent_id'))
+        if not agent['config'].get('platform_managed') and not shared_team:
             return
         revision = agent['config'].get('config_revision')
-        if scope.get('agent_config', {}).get('config_revision') == revision:
+        if (shared_team and scope.get('agent_config') == agent['config']) or (not shared_team and scope.get('agent_config', {}).get('config_revision') == revision):
             return
         self.store.ensure_session(session_id, user_id)
         self.set_session_config(user_id, session_id, {**scope, 'agent_id': identity, 'agent_name': agent['name'], 'agent_avatar': agent['config'].get('avatar', '✦'), 'agent_prompt': agent['content'], 'agent_config': agent['config']})

@@ -12,12 +12,14 @@ import authStyles from "./auth-entry.module.css";
 import { sessionGroups, useSessionPages } from "./use-session-pages";
 import { deleteSessionBatch } from "./session-batch-delete";
 import { AgentSessionList } from "./AgentSessionList";
-import type { SessionAgentGroup } from "./session-agent-groups";
+import { groupSessionsByAgent, type SessionAgentGroup } from "./session-agent-groups";
 import { TaskSearchDialog } from "./TaskSearchDialog";
 import { ProfileSettings, type ProfileUser } from "./ProfileSettings";
 import { restoreGuide, emptyGuideProfile, type GuideProfile } from "@/lib/new-user-guide";
 import {defaultGuideAgentId} from "@/lib/guide-experiences";
 import {guideAgentCatalog} from "./GuideHomeRecommendations";
+import { ShopBackendDialog,shopBackendUrl } from "./ShopBackendDialog";
+import { readPublicationMessage } from "./product-publication-message";
 import StoreEntry, { type StoreTask } from "./store-demo/StoreEntry";
 import { mockAuthStorageKey, readMockUser, signInMock, signOutMock } from "@/lib/mock-auth";
 import { Hint } from "@/components/hero-ui/tooltip";
@@ -37,9 +39,10 @@ import { MoreHorizontal, Pin, PinOff, Pencil, Trash2, LibraryBig, ChevronRight, 
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/hero-ui/dropdown-menu";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CapabilityTab, ConsoleView, StudioConsole, consoleApi, downloadFile } from "./StudioConsole";
-import ScheduleConsole from "./ScheduleConsole";
+import ScheduleConsole,{type IncomingScheduleTemplate} from "./ScheduleConsole";
 import ChannelSettings from "./ChannelSettings";
 import { AgentPicker } from "./AgentPicker";
+import { ExpertPanel } from "./ExpertPanel";
 import { ConversationHeader } from "./ConversationHeader";
 import { StudioButton, StudioInput, StudioOverlay } from "./StudioControls";
 import { CapabilityNav } from "./CapabilityNav";
@@ -49,7 +52,20 @@ import { createPublicationSession } from "./product-publication-session";
 import type { CreativeJob } from "./commerce-demo-data";
 import { serializeCreativePrompt } from "./creative-prompt";
 import { creativeSampleJobs } from "./creative-session-seeds";
+import { ExpertTrainingDemo, demoAgentProfile } from "./ExpertTrainingDemo";
+import { expertTrainingDemoSessionId, expertTrainingDemoSessionSeed } from "./expert-training-demo-data";
 import type { AgentProfile } from "./AgentEditor";
+import { readSkillPin } from "./conversation-skill-pin";
+import { parseAgentImportLink } from "./agent-import-link";
+import { ExpertCreateDialog } from "./ExpertCreateDialog";
+import { expertWelcome, isLocalExpert, makeLocalExpert, readLocalExperts, saveLocalExpert, type NewExpertDraft } from "./expert-local-store";
+import { createShareSnapshot, decodeShareSnapshot, demoCustomSkills, demoMemorySummaries, installedShareKey, sharedAgentWelcome, type AgentShareSnapshot } from "./agent-experience-data";
+import { DemoAgentShareDialog } from "./DemoAgentShareDialog";
+import { ORGANIZE_SKILL_PROMPT, scheduleFromConversation, skillFromConversation } from "./conversation-capability-actions";
+import { saveLocalSkillImport } from "./skill-import";
+import { readLocalSkillImports } from "./skill-import";
+import { resolveAgentForSharing } from "./agent-share-resolution";
+import { AgentShareDialog } from "./AgentShareDialog";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { AboutSettings } from "./AboutSettings";
 import KnowledgeConsole from "./KnowledgeConsole";
@@ -128,6 +144,7 @@ type Session = {
   draftInput?: string;
   guideProfile?: GuideProfile;
   guideTargetShop?: {id:string;name:string;platform:string;site:string;presentationMock?:true};
+  archived?: boolean;
   pinned?: boolean;
   customTitle?: boolean;
   persisted?: boolean;
@@ -137,6 +154,10 @@ type Session = {
   creativeJob?: CreativeJob;
   listingTaskId?: string;
   productPublication?: boolean;
+  expertTrainingDemo?: boolean;
+  localExpert?: AgentProfile;
+  installedShare?:AgentShareSnapshot;
+  localSchedules?:import("./ExpertPanel").ExpertResource[];
 };
 
 function feedbackTarget(session: Session, model?: string): FeedbackTarget {
@@ -239,6 +260,7 @@ type BackendSession = {
   agent_id?: string;
   agent_name?: string;
   agent_avatar?: string;
+  archived?: boolean;
   pinned?: boolean;
   custom_title?: boolean;
   source_kind?: string;
@@ -431,6 +453,7 @@ const fromBackendSession = (session: BackendSession): Session => {
     agentName: session.agent_name,
     agentAvatar: session.agent_avatar,
     pinned: session.pinned ?? false,
+    archived: session.archived ?? false,
     customTitle: session.custom_title ?? false,
     persisted: true,
     sourceKind: session.source_kind,
@@ -546,7 +569,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
       const selected = window.localStorage.getItem(`${namespace}:selected`);
       try {
         const cached = JSON.parse(window.localStorage.getItem(namespace) || "[]") as Session[];
-        if (Array.isArray(cached)) nextSessions = [...nextSessions, ...cached.filter(session=>!wasDeleted(session.id)&&(session.creativeJob||session.listingTaskId||session.productPublication)&&!nextSessions.some(item=>item.id===session.id))];
+        if (Array.isArray(cached)) nextSessions = [...nextSessions, ...cached.filter(session=>!wasDeleted(session.id)&&(session.creativeJob||session.listingTaskId||session.productPublication||session.expertTrainingDemo||session.localExpert)&&!nextSessions.some(item=>item.id===session.id))];
       } catch { /* Invalid cached history does not prevent loading. */ }
       if (!window.localStorage.getItem(`${namespace}:creative-samples-v2`)) {
         nextSessions = [...nextSessions, ...creativeSampleJobs.filter(job => !nextSessions.some(session => session.id === job.id)).map(job => ({
@@ -564,6 +587,26 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
         }];
         window.localStorage.setItem(`${namespace}:creative-video-sample-v1`,"true");
         window.localStorage.setItem(namespace,JSON.stringify(nextSessions.filter(session=>!isSessionDraft(session))));
+      }
+      {
+        const seed = expertTrainingDemoSessionSeed;
+        if (!wasDeleted(seed.id) && !nextSessions.some(session => session.id === seed.id)) {
+          nextSessions = [...nextSessions, {
+            ...defaultSession(),
+            id: seed.id,
+            title: seed.title,
+            createdAt: seed.createdAt,
+            updatedAt: seed.createdAt,
+            agentId: seed.agentId,
+            agentName: seed.agentName,
+            agentAvatar: seed.agentAvatar,
+            sourceKind: "expert-training",
+            demo: true,
+            expertTrainingDemo: true,
+            messages: [{ id: `${seed.id}-seed`, role: "user" as Role, content: seed.seedMessage, createdAt: seed.createdAt }],
+          }];
+          window.localStorage.setItem(namespace, JSON.stringify(nextSessions.filter(session => !isSessionDraft(session))));
+        }
       }
       try {
         const draft = JSON.parse(window.localStorage.getItem(`${namespace}:draft`) || "null") as Session | null;
@@ -616,7 +659,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
       const selected = window.localStorage.getItem(`${storageKey}:${account?.user?.id ?? "guest"}:selected`);
       try {
         const local = JSON.parse(window.localStorage.getItem(`${storageKey}:${account?.user?.id ?? "guest"}`) || "[]") as Session[];
-        incoming.push(...local.filter(session => (session.creativeJob || session.listingTaskId || session.productPublication) && !incoming.some(item => item.id === session.id)));
+        incoming.push(...local.filter(session => (session.creativeJob || session.listingTaskId || session.productPublication || session.expertTrainingDemo || session.localExpert) && !incoming.some(item => item.id === session.id)));
       } catch { /* Device-local creative sessions do not block server history. */ }
       if (selected && !incoming.some(session => session.id === selected)) {
         try {
@@ -736,10 +779,14 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
       const existing = new Set(previous.map(session => session.id));
       return [...previous.map(session => {
         const item = updates.get(session.id);
-        return item ? { ...session, title: item.title, updatedAt: item.updated_at, pinned: item.pinned, sourceKind: item.source_kind, ...(session.summaryOnly ? {status:item.status ?? session.status} : {}) } : session;
+        return item ? { ...session, title: item.title, updatedAt: item.updated_at, pinned: item.pinned, archived:item.archived, sourceKind: item.source_kind, ...(session.summaryOnly ? {status:item.status ?? session.status} : {}) } : session;
       }), ...incoming.filter(session => !existing.has(session.id) && !wasDeleted(session.id)).map(fromBackendSession)];
     }),
   });
+
+  const sessionListLoading = sessionGroups.some(group => sessionPages[group].loading);
+  const sessionListError = sessionGroups.some(group => sessionPages[group].error);
+  const sessionListHasMore = sessionGroups.some(group => sessionPages[group].hasMore);
 
   const selectedSessionId = currentSessionId || sessions[0]?.id || "";
 
@@ -786,9 +833,9 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
     return () => { active = false; window.clearInterval(timer); };
   }, [view, selectedSessionId, authToken]);
 
-  const filteredSessions = sessions.filter(session => !isSessionDraft(session)).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt)||b.id.localeCompare(a.id));
+  const filteredSessions = sessions.filter(session => !isSessionDraft(session)&&!session.archived).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt)||b.id.localeCompare(a.id));
   const {pages:searchPages,loadMore:loadSearchPage,refresh:refreshSearch}=useSessionPages<BackendSession>({token:showTaskSearch?authToken:"",search:sessionSearch,onPage:incoming=>setSessions(previous=>{const known=new Set(previous.map(x=>x.id));return [...previous,...incoming.filter(x=>!known.has(x.id)&&!wasDeleted(x.id)).map(fromBackendSession)];})});
-  const searchResults=filteredSessions.filter(x=>x.title.toLowerCase().includes(sessionSearch.trim().toLowerCase()));
+  const searchResults=sessions.filter(session=>!isSessionDraft(session)).filter(x=>x.title.toLowerCase().includes(sessionSearch.trim().toLowerCase()));
   const actionSession = sessions.find(session => session.id === sessionAction?.id);
   const prepareSessionAction = (session: Session, kind: "rename" | "delete") => {
     setSessionMessage(""); setRenameTitle(session.title); setSessionAction({ kind, id: session.id });
@@ -900,14 +947,46 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
     setCurrentSessionId(session.id); setInput(''); setView('task'); setMobileNav(false);
     setSessionSearch(''); setSessionMessage('');
   };
-  const startAgentChat = async (agent: AgentProfile, carryDraft = false) => {
+  const [newExpertOpen,setNewExpertOpen]=useState(false);
+  const openLocalExpertChat=(expert:AgentProfile,firstTask?:string)=>{
+    const inherited=sessions.find(session=>session.localExpert?.id===expert.id&&session.installedShare)?.installedShare;
+    const now=new Date().toISOString();
+    const request=firstTask||`创建智能体：${expert.name}${expert.config.description?`\n能力描述：${expert.config.description}`:''}`;
+    const fresh:Session={...defaultSession(),title:firstTask?firstTask.slice(0,24):`认识${expert.name}`,agentId:expert.id,agentName:expert.name,agentAvatar:expert.config.avatar,sourceKind:'custom-expert',demo:true,localExpert:expert,installedShare:inherited,createdAt:now,updatedAt:now,messages:[
+      {id:createId('msg'),role:'user',content:request,createdAt:now},
+      {id:createId('msg'),role:'assistant',content:firstTask?`收到，我会以 **${expert.name}** 的身份协助你。\n\n我们先从「${firstTask}」开始。你希望最后得到什么结果？如果有参考资料或要求，也可以直接告诉我。`:inherited?sharedAgentWelcome({...inherited,agent:expert}):expertWelcome(expert),createdAt:now}
+    ]};
+    try{
+      const namespace=`${storageKey}:${currentUser?.id??'guest'}`;
+      const cached=JSON.parse(localStorage.getItem(namespace)||'[]') as Session[];
+      localStorage.setItem(namespace,JSON.stringify([fresh,...(Array.isArray(cached)?cached:[]).filter(item=>item.id!==fresh.id&&!isSessionDraft(item))]));
+      localStorage.setItem(`${namespace}:selected`,fresh.id);
+    }catch{toast.error('会话暂未保存到本地，请检查浏览器存储空间。');}
+    setSessions(previous=>[fresh,...previous.filter(item=>!isSessionDraft(item))]);
+    setCurrentSessionId(fresh.id);setInput('');setView('task');setSessionSearch('');setSessionMessage('');setMobileNav(false);
+  };
+  const createExpertFromConversation=(draft:NewExpertDraft)=>{
+    const expert=makeLocalExpert(draft,`local-expert-${randomId()}`);
+    saveLocalExpert(currentUser?.id??'guest',expert);
+    openLocalExpertChat(expert);setNewExpertOpen(false);
+  };
+  const startAgentChat = async (agent: AgentProfile, carryDraft = false, initialize = false) => {
+    if(isLocalExpert(agent.id)){openLocalExpertChat(agent);return;}
+    const epoch = accountEpochRef.current;
     const fresh: Session = { ...defaultSession(), title: `${agent.name} · ${t("新对话")}`, agentId: agent.id, agentName: agent.name, agentAvatar: agent.config.avatar ?? "✦", skillIds: [], mcpIds: [], mockShopIds: [] };
+    if (initialize) {
+      const result = await consoleApi<{session_id:string}>(authToken, `agents/${encodeURIComponent(agent.id)}/chat`, "POST", {});
+      if (epoch !== accountEpochRef.current) return;
+      fresh.id = result.session_id;
+      fresh.persisted = true;
+    }
     setSessions(previous => [fresh, ...previous.filter(session => !isSessionDraft(session)).map(session => session.id === currentSession?.id ? { ...session, draftInput: input } : session)]);
     setCurrentSessionId(fresh.id);
     setInput(carryDraft ? input : "");
     setView("task");
     setMobileNav(false);
     setSessionMessage("");
+    if (initialize) setSessionSearch("");
   };
   const selectChatAgent = async (agent: AgentProfile) => {
     if (!currentSession || (currentSession.agentId ?? "main") === agent.id) return;
@@ -1390,10 +1469,19 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
     if (targetSession.demo) {
       const userText = (textOverride ?? input).trim() || "请处理所附文件。";
       setInput("");
-      updateSession(targetSession.id, session => ({ ...session, updatedAt: new Date().toISOString(), messages: [
+      const task=scheduleFromConversation(userText,createId('schedule'));
+      let reply=targetSession.localExpert ? `我了解了。${targetSession.installedShare?.memories.length?`我会参考已带入的会话记忆：${targetSession.installedShare.memories.join("；")}。\n\n`:""}我们会围绕 **${targetSession.localExpert.name}** 的职责继续完善：\n\n${userText}\n\n你希望这项工作按什么步骤处理，或者采用什么输出格式？可以直接告诉我。` : "已记录你的补充，可继续完善任务要求。";
+      if(task)reply=`已创建定时任务 **${task.name}**，每天 ${task.config.time} 执行。可在右侧「定时任务」查看。`;
+      if(userText===ORGANIZE_SKILL_PROMPT){
+        const skill=skillFromConversation(targetSession.agentName||'智能体',targetSession.messages,createId('skill'));
+        try{saveLocalSkillImport(currentUser?.id??'guest',targetSession.agentId||'main',skill);reply=`已将对话中的工作方式整理为技能 **${skill.name}**，可在右侧「技能 → 自定义」中查看。`;}catch{reply='技能保存失败，请稍后重试。';}
+      }
+      const pinned=readSkillPin(currentUser?.id??"guest",targetSession.id);
+      if(pinned)reply=`本会话优先规则：**${pinned.name}**。\n\n${reply}`;
+      updateSession(targetSession.id, session => ({ ...session, updatedAt: new Date().toISOString(),localSchedules:task?[...(session.localSchedules||[]),task]:session.localSchedules,messages: [
         ...session.messages,
         { id: createId("msg"), role: "user", content: userText, files, createdAt: new Date().toISOString() },
-        { id: createId("msg"), role: "assistant", content: "已记录你的补充，可继续完善任务要求。", createdAt: new Date().toISOString() },
+        { id: createId("msg"), role: "assistant", content: reply, createdAt: new Date().toISOString() },
       ] }));
       return;
     }
@@ -1435,12 +1523,13 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
   };
 
   const sendStoreTask=async(task:StoreTask)=>{
+    if(isLocalExpert(task.agent.id)){const expert=readLocalExperts(currentUser?.id??'guest').find(item=>item.id===task.agent.id);if(expert){openLocalExpertChat(expert,task.text);return;}}
     if(!currentUser||!authToken){setShowAuthModal(true);throw new Error("请先登录后发送任务。");}
     if(!selectedModel){setSettingsTab("models");setView("settings");throw new Error("请先配置对话模型。");}
     const epoch=accountEpochRef.current;
     const prepared=await prepareStoreTask(authToken,task);
     if(epoch!==accountEpochRef.current)throw new Error("账号已切换，请重新发送任务。");
-    const fresh:Session={...defaultSession(),id:prepared.sessionId,persisted:true,agentId:task.agent.id,agentName:task.agent.name,agentAvatar:task.agent.config.avatar??"✦",skillIds:[],mcpIds:[],mockShopIds:[]};
+    const fresh:Session={...defaultSession(),guideTargetShop:task.targetShop?{id:task.targetShop.id,name:task.targetShop.name,platform:task.agent.name.split(" ")[0],site:task.targetShop.site,presentationMock:true}:undefined,id:prepared.sessionId,persisted:true,agentId:task.agent.id,agentName:task.agent.name,agentAvatar:task.agent.config.avatar??"✦",skillIds:[],mcpIds:[],mockShopIds:[]};
     setSessions(old=>[fresh,...old.filter(session=>!isSessionDraft(session))]);setCurrentSessionId(fresh.id);setView("task");setMobileNav(false);setSessionMessage("");
     await sendMessage(undefined,prepared.message,prepared.files,[],fresh);
   };
@@ -1488,6 +1577,49 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
     toast.success("已创建分支对话");
   };
 
+  const [demoSharing,setDemoSharing]=useState<AgentShareSnapshot|null>(null);
+  const [groupExpertBusy,setGroupExpertBusy]=useState<{accountId:string;groupId:string}|null>(null);
+  const [groupExpertDialog,setGroupExpertDialog]=useState<{accountId:string;agent:AgentProfile;sessionId?:string}|null>(null);
+  const groupExpertPending=!!groupExpertBusy&&groupExpertBusy.accountId===currentUser?.id;
+  const manageGroupExpert=async(group:SessionAgentGroup<Session>,kind:'share'|'copy',serverAgent?:AgentProfile)=>{
+    if(kind==='share'){
+      const local=group.sessions.find(session=>session.expertTrainingDemo||session.installedShare||session.localExpert?.config.demo);
+      if(local){const imports=readLocalSkillImports(currentUser?.id??'guest',group.agentId||'main');const base=local.installedShare||(local.expertTrainingDemo?createShareSnapshot(demoAgentProfile,demoCustomSkills,[{id:'demo-tiktok',name:'TikTok for Business'}],demoMemorySummaries):createShareSnapshot(local.localExpert!,[],[],[]));setDemoSharing({...base,skills:[...imports,...base.skills.filter(skill=>!imports.some(item=>item.id===skill.id))]});setMobileNav(false);return;}
+    }
+    if(!authToken||!currentUser){setShowAuthModal(true);return;}
+    if(groupExpertPending||sessionBusyId)return;
+    const epoch=accountEpochRef.current,accountId=currentUser.id;
+    setGroupExpertBusy({accountId,groupId:group.id});
+    try{
+      let agentId=group.creative?'creative':group.agentId;
+      if(group.id.startsWith('legacy:')){
+        const result=await consoleApi<{agents:AgentProfile[]}>(authToken,'agents');
+        if(epoch!==accountEpochRef.current)return;
+        const matches=result.agents.filter(agent=>agent.name===group.name);
+        if(matches.length!==1)throw new Error('无法确定该会话对应的智能体，请在能力市场中选择。');
+        agentId=matches[0].id;
+      }
+      const localAgent=group.sessions.find(session=>session.localExpert)?.localExpert ?? (group.sessions.some(session=>session.expertTrainingDemo)?demoAgentProfile:undefined);
+      const prepared=(kind==='share'||localAgent)?await resolveAgentForSharing({accountId,agentId,localAgent,serverAgent,request:(path,method,body)=>consoleApi(authToken,path,method,body)}):undefined;
+      const result=kind==='share'
+        ?{agent:prepared!}
+        :await consoleApi<{agent:AgentProfile}>(authToken,`agents/${encodeURIComponent(prepared?.id??agentId)}/clone`,'POST',{});
+      if(epoch!==accountEpochRef.current)return;
+      if(kind==='copy'){
+        await startAgentChat(result.agent,false,true);
+        if(epoch===accountEpochRef.current)toast.success('智能体已复制并就绪，开始对话吧。');
+      }else{
+        setGroupExpertDialog({accountId,agent:result.agent,sessionId:group.sessions.some(session=>session.id===currentSession?.id)?currentSession?.id:undefined});
+        setMobileNav(false);
+      }
+    }catch(cause){if(epoch===accountEpochRef.current)toast.error(cause instanceof Error?cause.message:'操作失败，请重试。');}
+    finally{if(epoch===accountEpochRef.current)setGroupExpertBusy(null);}
+  };
+  const shareSessionAgent=(agent?:AgentProfile)=>{
+    if(!currentSession)return;
+    const group=groupSessionsByAgent([currentSession])[0];
+    if(group)void manageGroupExpert(group,'share',agent);
+  };
   const createAgentGroupChat = (group: SessionAgentGroup<Session>) => {
     if (group.creative) {
       setCreationRequest({mode:group.sessions[0].creativeJob?.mode === "video" ? "video" : "image",id:Date.now()});
@@ -1495,6 +1627,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
       return;
     }
     const template = group.sessions[0];
+    if(template.localExpert){openLocalExpertChat(template.localExpert);return;}
     const fresh: Session = {...defaultSession(),title:`${group.name} · ${t("新对话")}`,agentId:group.agentId,agentName:group.name,agentAvatar:template.agentAvatar,skillIds:[],mcpIds:[],mockShopIds:[]};
     setSessions(previous => [fresh,...previous.filter(session => !isSessionDraft(session)).map(session => session.id === currentSession?.id ? {...session,draftInput:input} : session)]);
     setCurrentSessionId(fresh.id); setInput(""); setView("task"); setMobileNav(false); setSessionMessage("");
@@ -1523,7 +1656,131 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
     } finally { setSessionBusyId(""); }
   };
 
-  const draftAgentControl = currentSession && !hasConversation && <AgentPicker key={`${currentSession.id}:${currentUser?.id}`} token={authToken} id={currentSession.agentId ?? "main"} name={(currentSession.agentId ?? "main") === "main" ? "MoonClaw 助手" : currentSession.agentName} avatar={currentSession.agentAvatar} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} hasHistory={currentSession.messages.some(message => message.role === "user")} onSelect={selectChatAgent} onManage={() => { setCapabilityTab("agent"); setView("plugins"); }} />;
+  const [incomingScheduleEdit,setIncomingScheduleEdit]=useState<{key:number;id:string}>();
+  const [incomingTemplate,setIncomingTemplate]=useState<{id:number;draft:IncomingScheduleTemplate}>();
+  const installAgentSnapshot=useCallback((snapshot:AgentShareSnapshot)=>{
+        const now=new Date().toISOString();
+        const agent:AgentProfile={...snapshot.agent,id:`local-expert-${randomId()}`,builtin:false,config:{...snapshot.agent.config,demo:true}};
+        const installedSnapshot=snapshot.platform?{...snapshot,agent:{...snapshot.agent,name:'个人技能助手',config:{...snapshot.agent.config,description:'使用你安装的个人技能，帮你处理工作。'}}}:snapshot;
+        if(snapshot.platform){agent.name=installedSnapshot.agent.name;agent.config.description=installedSnapshot.agent.config.description;}
+        const welcome=sharedAgentWelcome(installedSnapshot);
+        const prompts=snapshot.skills.length?snapshot.skills.slice(0,3).map(skill=>({prompt:skill.name.includes("刊登规范")?"帮我生成一份美妆商品刊登草稿":skill.name.includes("检查清单")?"帮我检查新品刊登资料":`帮我使用「${skill.name}」处理一个任务`})):[{prompt:'帮我整理商品资料'},{prompt:'分析我的店铺经营情况'}];
+        const fresh:Session={...defaultSession(),demo:true,localExpert:agent,installedShare:snapshot,agentId:agent.id,agentName:agent.name,agentAvatar:agent.config.avatar,title:`认识${agent.name}`,sourceKind:'custom-expert',createdAt:now,updatedAt:now,messages:[{id:createId('msg'),role:'user',content:snapshot.platform?'安装分享的个人技能，开始新对话。':'安装这个智能体，开始新对话。',createdAt:now},{id:createId('msg'),role:'assistant',content:welcome,createdAt:now,parts:[{type:'text',text:welcome},{type:'data',name:'suggest_prompts',data:prompts}]}]};
+        const namespace=`${storageKey}:${currentUser?.id??'guest'}`;
+        const cached=JSON.parse(localStorage.getItem(namespace)||'[]') as Session[];
+        localStorage.setItem(namespace,JSON.stringify([fresh,...(Array.isArray(cached)?cached:[]).filter(item=>!isSessionDraft(item))]));localStorage.setItem(`${namespace}:selected`,fresh.id);
+        saveLocalExpert(currentUser?.id??'guest',agent);
+        setSessions(previous=>[fresh,...previous.filter(item=>!isSessionDraft(item))]);setCurrentSessionId(fresh.id);setView('task');setInput('');setMobileNav(false);
+  },[currentUser?.id]);
+  const installHandled=useRef(false);
+  useEffect(()=>{
+    if(!sessionsHydrated||installHandled.current||new URLSearchParams(window.location.search).get('demo')!=='agent-installed')return;
+    installHandled.current=true;
+    queueMicrotask(()=>{
+      try{
+        const encoded=sessionStorage.getItem(installedShareKey);
+        if(!encoded)throw new Error('未找到安装内容，请重新打开分享链接。');
+        installAgentSnapshot(decodeShareSnapshot(encoded));
+        sessionStorage.removeItem(installedShareKey);window.history.replaceState({},'',window.location.pathname);
+      }catch(cause){toast.error(cause instanceof Error?cause.message:'安装失败，请重试。');}
+    });
+  },[sessionsHydrated,currentUser?.id,toast,installAgentSnapshot]);
+  const importExpertFromLink=async(link:string)=>{
+    const parsed=parseAgentImportLink(link),epoch=accountEpochRef.current;
+    if(parsed.kind==='snapshot'){
+      installAgentSnapshot(decodeShareSnapshot(parsed.encoded));
+      setNewExpertOpen(false);return;
+    }
+    if(!authToken)throw new Error('请先登录后导入智能体。');
+    let agent:AgentProfile|undefined;
+    if(parsed.kind==='request'){
+      const result=await consoleApi<{status:string;agent?:AgentProfile}>(authToken,`agent-shares/${encodeURIComponent(parsed.id)}`);
+      if(result.status!=='approved')throw new Error(result.status==='rejected'?'该分享未通过审核。':'该分享正在审核，通过后可导入。');
+      agent=result.agent;
+    }else{
+      const result=await consoleApi<{agents:AgentProfile[]}>(authToken,'agents');
+      agent=result.agents.find(item=>parsed.kind==='release'?item.config._team_agent_id===parsed.id:item.builtin&&item.id===parsed.id);
+    }
+    if(epoch!==accountEpochRef.current)return;
+    if(!agent)throw new Error('该智能体不可访问，请检查链接和共享范围。');
+    await startAgentChat(agent,false,true);setNewExpertOpen(false);
+  };
+  const linkedAgentHandled=useRef('');
+  const demoSessionHandled=useRef('');
+  useEffect(()=>{
+    if(!sessionsHydrated)return;
+    const params=new URLSearchParams(window.location.search);
+    const wantsDemo=params.get('demo')==='expert-training'||params.get('session')===expertTrainingDemoSessionId;
+    if(!wantsDemo||demoSessionHandled.current===expertTrainingDemoSessionId)return;
+    if(!sessions.some(session=>session.id===expertTrainingDemoSessionId&&!wasDeleted(session.id)))return;
+    demoSessionHandled.current=expertTrainingDemoSessionId;
+    queueMicrotask(()=>{setCurrentSessionId(expertTrainingDemoSessionId);setInput('');setView('task');setMobileNav(false);});
+    params.delete('demo');
+    params.delete('session');
+    const next=params.toString();
+    window.history.replaceState({},'',next?`${window.location.pathname}?${next}`:window.location.pathname);
+  },[sessionsHydrated,sessions]);
+  useEffect(()=>{
+    if(!authToken||!sessionsHydrated)return;
+    const params=new URLSearchParams(window.location.search);
+    const release=params.get('agent-release'),request=params.get('agent-share'),platform=params.get('platform-agent');
+    const identity=release||request||platform;
+    const key=`${currentUser?.id}:${release?'release':request?'request':'platform'}:${identity}`;
+    if(!identity||linkedAgentHandled.current===key)return;
+    const controller=new AbortController();
+    const openShared=async()=>{
+      let agent:AgentProfile|undefined;
+      if(request){
+        const result=await consoleApi<{status:string;agent?:AgentProfile}>(authToken,`agent-shares/${encodeURIComponent(request)}`,'GET',undefined,controller.signal);
+        if(controller.signal.aborted)return;
+        if(result.status!=='approved'){
+          linkedAgentHandled.current=key;
+          if(result.status==='rejected')toast.error('此智能体的共享申请未通过审核。');
+          else toast.info('此智能体正在等待审核，Owner 或管理员通过后可使用此链接。');
+          return;
+        }
+        agent=result.agent;
+      }else if(platform==='creative'){
+        linkedAgentHandled.current=key;setCreationRequest({mode:'image',id:Date.now()});setView('create');return;
+      }else{
+        const result=await consoleApi<{agents:AgentProfile[]}>(authToken,'agents','GET',undefined,controller.signal);
+        agent=result.agents.find(item=>release?item.config._team_agent_id===release:item.id===platform&&item.builtin);
+      }
+      if(controller.signal.aborted)return;
+      linkedAgentHandled.current=key;
+      if(!agent){toast.error('此智能体不可访问，请确认企业成员权限。');return;}
+      const fresh={...defaultSession(),agentId:agent.id,agentName:agent.name,agentAvatar:agent.config.avatar,title:`${agent.name} · 新对话`};
+      setSessions(previous=>[fresh,...previous.filter(session=>!isSessionDraft(session))]);
+      setCurrentSessionId(fresh.id);setInput('');setView('task');
+    };
+    void openShared().catch(cause=>{if(!controller.signal.aborted)toast.error(cause.message);});
+    return()=>controller.abort();
+  },[authToken,sessionsHydrated,currentUser?.id,toast]);
+  const copyConversation=async()=>{if(!currentSession)return;try{await navigator.clipboard.writeText(currentSession.messages.filter(m=>m.role==='user'||m.role==='assistant').map(m=>`## ${m.role==='user'?'你':currentSession.agentName||'助手'}\n\n${m.content}`).join('\n\n'));toast.success('会话内容已复制。');}catch{toast.error('复制失败，请检查剪贴板权限。');}};
+  const archiveConversation=async()=>{if(!currentSession)return;const epoch=accountEpochRef.current;setSessionBusyId(currentSession.id);try{if(authToken&&!currentSession.demo)await consoleApi(authToken,`sessions/${encodeURIComponent(currentSession.id)}`,'PUT',{archived:!currentSession.archived,create_if_missing:true});if(epoch!==accountEpochRef.current)return;updateSession(currentSession.id,item=>({...item,archived:!item.archived}));toast.success(currentSession.archived?'会话已恢复。':'会话已归档，可通过搜索找到并恢复。');if(!currentSession.archived)setView('store');}catch(e){toast.error((e as Error).message);}finally{setSessionBusyId('');}};
+  const [shopDialog,setShopDialog]=useState(false);
+  const openShopBackend=()=>{
+    if(!currentSession)return;
+    const fromPublication=currentSession.messages.map(m=>readPublicationMessage(m.content)).find(Boolean)?.shop;
+    const platform=currentSession.guideTargetShop?.platform||fromPublication?.platform;
+    const url=platform&&shopBackendUrl(platform);
+    if(url)window.open(url,'_blank','noopener,noreferrer');
+    else setShopDialog(true);
+  };
+  const conversationModelControl = <label className="modelSelect">
+                      <ModelPicker
+                        value={selectedModel?.id ?? ""}
+                        onValueChange={value => void setDefaultModel(value)}
+                        disabled={!currentUser || modelSettings.length === 0 || currentSession?.status !== "ready"}
+                        aria-label={t("选择默认模型")}
+                        placeholder={selectedModel ? selectedModelLabel : t(selectedModelLabel)}
+                        models={modelSettings.map(model => ({ id: model.id, name: model.displayName || model.modelName, provider: model.provider, modelName: model.modelName, isDefault: model.isDefault, description: t(`${model.modelName}${model.isDefault ? t(" · 默认模型") : ""}`), keywords: [model.modelName, model.provider] }))}
+                      />
+                    </label>;
+  const headerActions={onCopy:()=>void copyConversation(),onBranch:()=>{const message=currentSession&&feedbackTarget(currentSession).messages.findLast(m=>m.role==='assistant'&&currentSession.messages.find(item=>item.id===m.id)?.status!=='streaming');if(message)branchConversation(message.id);else toast.info('完成一轮对话后可创建分支。');},onArchive:()=>void archiveConversation(),onDelete:()=>{if(currentSession)prepareSessionAction(currentSession,'delete');},onShop:openShopBackend,archived:currentSession?.archived};
+  const expertPanel=currentSession&&!currentSession.expertTrainingDemo&&<ExpertPanel pinDisabled={currentSession.status!=="ready"} accountId={currentUser?.id??"guest"} sessionId={currentSession.id} refreshKey={`${currentSession.messages.length}:${currentSession.status}`} onEditSchedule={id=>{setIncomingScheduleEdit({key:Date.now(),id});setView("schedule");}} onScheduleAction={currentSession.localExpert?(item,action)=>setSessions(previous=>previous.map(session=>session.agentId===currentSession.agentId?{...session,localSchedules:action==='delete'?(session.localSchedules||[]).filter(task=>task.id!==item.id):(session.localSchedules||[]).map(task=>task.id===item.id?action==='edit'?item:{...task,enabled:action==='enable'}:task)}:session)):undefined} onShare={shareSessionAgent} shareBusy={groupExpertPending} key={currentSession.id} token={currentSession.localExpert?"":authToken} overrideData={currentSession.localExpert?{agent:currentSession.localExpert,knowledge:[],skills:currentSession.installedShare?.skills||[],mcps:(currentSession.installedShare?.tools||[]).map(tool=>({...tool,enabled:false,config:{needs_setup:true}})),schedules:sessions.filter(session=>session.agentId===currentSession.agentId).flatMap(session=>session.localSchedules||[]),memories:(currentSession.installedShare?.memories||[]).map((content,index)=>({id:`shared-memory-${index}`,name:content,content}))}:undefined} agentId={currentSession.creativeJob?'creative':currentSession.agentId??'main'} name={currentSession.creativeJob?'创作助手':currentSession.agentName??'MoonClaw 助手'} avatar={currentSession.agentAvatar} onPrompt={prompt=>{setInput(prompt);requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('textarea[aria-label="任务消息"]')?.focus());}} onRead={name=>setInput(`请读取《${name}》，结合当前会话给出建议。`)}/>;
+
+  const draftAgentControl = currentSession && !hasConversation && <AgentPicker key={`${currentSession.id}:${currentUser?.id}`} token={authToken} id={currentSession.agentId ?? "main"} name={(currentSession.agentId ?? "main") === "main" ? "MoonClaw 助手" : currentSession.agentName} avatar={currentSession.agentAvatar} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} hasHistory={currentSession.messages.some(message => message.role === "user")} onSelect={selectChatAgent} accountId={currentUser?.id??"guest"} onCreateExpert={()=>setNewExpertOpen(true)} onManage={() => { setCapabilityTab("agent"); setView("plugins"); }} />;
 
   return (
     <ConversationFeedbackContext.Provider value={{target:currentSession ? feedbackTarget(currentSession,selectedModel?.modelName) : null,accountId:currentUser?.id??"guest",report:reportFeedback,branch:branchConversation}}>
@@ -1548,7 +1805,7 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
         <section className="sessionPane"><div className="paneTitle"><span>{t("任务")}</span><StudioButton aria-label={t("搜索任务")} onClick={()=>{setSessionSearch("");setShowTaskSearch(true);}}><Search size={16}/></StudioButton></div>
 
           <div className="sessionList">
-            <AgentSessionList key={currentUser?.id ?? "guest"} accountId={currentUser?.id ?? "guest"} sessions={filteredSessions} busy={!!sessionBusyId} onCreate={createAgentGroupChat} onDelete={deleteAgentSessions} renderSession={session => <div key={session.id} className={`sessionItem ${session.id === selectedSessionId && view === "task" ? "selected" : ""}`}>
+            <AgentSessionList key={currentUser?.id ?? "guest"} accountId={currentUser?.id ?? "guest"} sessions={filteredSessions} busy={!!sessionBusyId||groupExpertPending} onCreate={createAgentGroupChat} onShare={group=>void manageGroupExpert(group,'share')} onCopy={group=>void manageGroupExpert(group,'copy')} onDelete={deleteAgentSessions} renderSession={session => <div key={session.id} className={`sessionItem ${session.id === selectedSessionId && view === "task" ? "selected" : ""}`}>
             <Hint content={session.title}><StudioButton className="sessionOpen"  onClick={() => { if (currentSession) updateSession(currentSession.id, item => ({ ...item, draftInput: input })); if (session.summaryOnly) { void openSession(session.id); } else { setCurrentSessionId(session.id); setInput(session.draftInput ?? ""); setView("task"); setMobileNav(false); } }}>{session.pinned ? <Pin size={12} className="sessionPin" aria-label={t("已置顶")} /> : <span className="sessionDot" />}<strong>{session.title}</strong>{session.status !== "ready" && <em>{session.status === "waiting_approval" ? t("待确认") : t("运行中")}</em>}</StudioButton></Hint>
             <DropdownMenu><DropdownMenuTrigger asChild><StudioButton type="button" className="sessionMenuTrigger" aria-label={`${t("管理会话")}：${session.title}`} disabled={sessionBusyId === session.id}><MoreHorizontal size={16} /></StudioButton></DropdownMenuTrigger><DropdownMenuContent data-ui-popup="menu" className="xixiDropdownPopup" align="start" side="right" sideOffset={8}>
               <DropdownMenuItem onSelect={() => void toggleSessionPin(session)} disabled={!!sessionBusyId}>{session.pinned ? <PinOff /> : <Pin />}{t(session.pinned ? "取消置顶" : "置顶会话")}</DropdownMenuItem>
@@ -1557,14 +1814,10 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
               <DropdownMenuItem className="sessionDeleteItem" onSelect={() => prepareSessionAction(session, "delete")} disabled={session.status !== "ready" || !!sessionBusyId}><Trash2 />{t("删除会话")}</DropdownMenuItem>
             </DropdownMenuContent></DropdownMenu>
           </div>} />
-            {sessionGroups.map(group => {
-              const page = sessionPages[group];
-              if (!page.hasMore && !page.loading && !page.error) return null;
-              return <StudioButton key={group} type="button" className="sessionLoadMore" disabled={page.loading || !!sessionBusyId} onClick={() => {
-                if (page.error) refreshSessionPages();
-                else void loadSessionPage(group, page.limit);
-              }}>{t(page.loading ? "加载中…" : page.error ? "重新加载" : group === "automation" ? "加载更多自动化会话" : "加载更多会话")}</StudioButton>;
-            })}
+            {(sessionListLoading || sessionListError || sessionListHasMore) && <StudioButton type="button" className="sessionLoadMore" disabled={sessionListLoading || !!sessionBusyId} onClick={() => {
+              if (sessionListError) refreshSessionPages();
+              else void Promise.all(sessionGroups.filter(group => sessionPages[group].hasMore).map(group => loadSessionPage(group, sessionPages[group].limit)));
+            }}>{t(sessionListLoading ? "加载中…" : sessionListError ? "重新加载" : "加载更多会话")}</StudioButton>}
           </div>
         </section>
 
@@ -1584,13 +1837,50 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
       </aside>
 
       <section className="workspace figmaWorkspace">
-        <div hidden={view !== "store"} className="storeEntryHost" style={{ height: "100%", minHeight: 0, minWidth: 0 }}><StoreEntry key={currentUser?.id??"guest"} embedded taskTabs={<TaskModeTabs value="store" onChange={mode => { if (mode === "store") return; setCreationRequest({mode, id:Date.now()}); setView("create"); }}/>} modelControl={<ModelPicker value={selectedModel?.id ?? ""} onValueChange={value => void setDefaultModel(value)} disabled={!currentUser || modelSettings.length === 0} aria-label={t("选择默认模型")} placeholder={selectedModel ? selectedModelLabel : t(selectedModelLabel)} models={modelSettings.map(model => ({ id:model.id, name:model.displayName || model.modelName, provider:model.provider, modelName:model.modelName, isDefault:model.isDefault, keywords:[model.modelName, model.provider] }))}/>} onConversation={prompt=>{const fresh={...defaultSession(),agentId:"main",agentName:"MoonClaw 助手",title:prompt,messages:[{id:createId("msg"),role:"user" as Role,content:prompt,createdAt:new Date().toISOString()}]};setSessions(previous=>[fresh,...previous.filter(session=>!isSessionDraft(session))]);setCurrentSessionId(fresh.id);setInput("");setView("task");}} onCreate={()=>{setCreationRequest({mode:"image",id:Date.now()});setView("create");}} onSend={sendStoreTask} token={authToken} accountId={currentUser?.id ?? "guest"} /></div>
-        <div hidden={view !== "create" && view !== "explore" && view !== "assets" && view !== "products" && !(view === "task" && currentSession?.creativeJob)} className="creativeStudioHost"><CreativeStudio onStore={() => setView("store")} creationRequest={creationRequest} token={authToken} claimShopMocks={claimShopMocks || mockAuth} onPublishToStore={openProductPublication} view={view === "task" && currentSession?.creativeJob ? "conversation" : view === "explore" || view === "assets" || view === "products" ? view : "create"} onNavigate={setView} conversation={currentSession?.creativeJob} onSession={saveCreativeSession} conversationHeader={currentSession?.creativeJob ? <ConversationHeader key={currentSession.id} title={currentSession.title} agentName="创作助手" disabled={!!sessionBusyId} navigation={<StudioButton className="mobileMenu" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>} fileToggle={null} onRename={title => editSession({target:currentSession,kind:"rename",title})} onExport={() => downloadFile(`${currentSession.title}.md`, currentSession.messages.map(message => `## ${message.role === "user" ? t("你") : "创作助手"}\n\n${message.content}`).join("\n\n"))} /> : undefined} /></div>
+        <div hidden={view !== "store"} className="storeEntryHost" style={{ height: "100%", minHeight: 0, minWidth: 0 }}><StoreEntry key={currentUser?.id??"guest"} embedded onNewExpert={()=>setNewExpertOpen(true)} onMoreExperts={()=>{setCapabilityTab("agent");setView("plugins");}} taskTabs={<TaskModeTabs value="store" onChange={mode => { if (mode === "store") return; setCreationRequest({mode, id:Date.now()}); setView("create"); }}/>} modelControl={<ModelPicker value={selectedModel?.id ?? ""} onValueChange={value => void setDefaultModel(value)} disabled={!currentUser || modelSettings.length === 0} aria-label={t("选择默认模型")} placeholder={selectedModel ? selectedModelLabel : t(selectedModelLabel)} models={modelSettings.map(model => ({ id:model.id, name:model.displayName || model.modelName, provider:model.provider, modelName:model.modelName, isDefault:model.isDefault, keywords:[model.modelName, model.provider] }))}/>} onConversation={prompt=>{const fresh={...defaultSession(),agentId:"main",agentName:"MoonClaw 助手",title:prompt,messages:[{id:createId("msg"),role:"user" as Role,content:prompt,createdAt:new Date().toISOString()}]};setSessions(previous=>[fresh,...previous.filter(session=>!isSessionDraft(session))]);setCurrentSessionId(fresh.id);setInput("");setView("task");}} onCreate={()=>{setCreationRequest({mode:"image",id:Date.now()});setView("create");}} onSend={sendStoreTask} token={authToken} accountId={currentUser?.id ?? "guest"} /></div>
+        <div hidden={view !== "create" && view !== "explore" && view !== "assets" && view !== "products" && !(view === "task" && currentSession?.creativeJob)} className="creativeStudioHost"><CreativeStudio onStore={() => setView("store")} creationRequest={creationRequest} token={authToken} claimShopMocks={claimShopMocks || mockAuth} onPublishToStore={openProductPublication} view={view === "task" && currentSession?.creativeJob ? "conversation" : view === "explore" || view === "assets" || view === "products" ? view : "create"} onNavigate={setView} conversation={currentSession?.creativeJob} onSession={saveCreativeSession} expertPanel={expertPanel} conversationHeader={currentSession?.creativeJob ? (fileToggle,onExpert)=><ConversationHeader {...headerActions} onExpert={onExpert} key={currentSession.id} title={currentSession.title} agentName="创作助手" disabled={!!sessionBusyId} navigation={<StudioButton className="mobileMenu" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>} fileToggle={fileToggle} onRename={title => editSession({target:currentSession,kind:"rename",title})} onExport={() => downloadFile(`${currentSession.title}.md`, currentSession.messages.map(message => `## ${message.role === "user" ? t("你") : "创作助手"}\n\n${message.content}`).join("\n\n"))} /> : undefined} /></div>
         {view !== "task" && <StudioButton className="mobileMenu scheduleMobileNav" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>}
 
-        {view === "task" && currentSession && !currentSession.creativeJob && (
+        {view === "task" && currentSession && !currentSession.creativeJob && currentSession.expertTrainingDemo && (
+          <ExpertTrainingDemo
+            accountId={currentUser?.id??"guest"}
+            onShareAgent={shareSessionAgent}
+            shareBusy={groupExpertPending}
+            sessionId={currentSession.id}
+            onMessagesChange={messages => setSessions(previous => {
+              const nextMessages: Message[] = messages.map((message, index) => ({ id: `${currentSession.id}:training:${index}`, role: message.role, content: message.text, createdAt: currentSession.createdAt }));
+              const existing = previous.find(session => session.id === currentSession.id);
+              if (!existing || JSON.stringify(existing.messages) === JSON.stringify(nextMessages)) return previous;
+              return previous.map(session => session.id === currentSession.id ? { ...session, messages: nextMessages } : session);
+            })}
+            modelControl={conversationModelControl}
+            onManageResources={tab => { setCapabilityTab(tab); setView("plugins"); }}
+            key={currentSession.id}
+            embedded
+            token={authToken}
+            agentName={t(currentSession.agentName ?? expertTrainingDemoSessionSeed.agentName)}
+            agentAvatar={currentSession.agentAvatar}
+            header={(filePanelToggle, onExpert) => (
+              <ConversationHeader
+                {...headerActions}
+                onExpert={onExpert}
+                key={currentSession.id}
+                title={currentSession.title}
+                agentName={t(currentSession.agentName ?? expertTrainingDemoSessionSeed.agentName)}
+                agentAvatar={currentSession.agentAvatar}
+                disabled={!!sessionBusyId}
+                navigation={<StudioButton className="mobileMenu" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>}
+                fileToggle={filePanelToggle}
+                onRename={title => editSession({ target: currentSession, kind: "rename", title })}
+                onExport={() => downloadFile(`${currentSession.title}.md`, "智能体训练会话 Demo（前端 Mock 剧本）")}
+              />
+            )}
+          />
+        )}
+
+        {view === "task" && currentSession && !currentSession.creativeJob && !currentSession.expertTrainingDemo && (
           <AssistantConversation
-            header={filePanelToggle => <ConversationHeader key={currentSession.id}
+            header={(filePanelToggle,onExpert) => <ConversationHeader {...headerActions} onExpert={onExpert} key={currentSession.id}
               title={currentSession.title} agentName={t(currentSession.agentName ?? "MoonClaw 助手")} agentAvatar={currentSession.agentAvatar}
               disabled={currentSession.status !== "ready" || !!sessionBusyId}
               navigation={<StudioButton className="mobileMenu" aria-label={t("展开导航")} onClick={() => setMobileNav(true)}>☰</StudioButton>}
@@ -1598,28 +1888,19 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
               onExport={() => downloadFile(`${currentSession.title}.md`, currentSession.messages.map(message => `## ${message.role === "user" ? t("你") : "Agent"}\n\n${message.content}`).join("\n\n"))}
             />}
             accountId={currentUser?.id ?? "guest"} token={authToken} sessionId={currentSession.id} key={currentSession.id} messages={currentSession.messages} status={currentSession.status} input={input} onInputChange={setInput} onSend={(text, files, references) => sendMessage(undefined, text, files, references)} onCancel={stopRun} onApproval={continueWithApproval}
-            agentControl={draftAgentControl}
+            expertPanel={expertPanel} agentControl={draftAgentControl}
 
             welcome={<div className="heroCopy"><h2>{t("有什么可以帮你？")}</h2></div>}
-            tags={<>{currentSession.guideTargetShop&&<span className="guideSelectedShop">{currentSession.guideTargetShop.platform} · {currentSession.guideTargetShop.name}<StudioButton aria-label="移除目标店铺" onClick={()=>updateSession(currentSession.id,session=>({...session,guideTargetShop:undefined}))}>×</StudioButton></span>}<ChatSkillPicker key={`tags-${currentSession.id}-${currentUser?.id}-${currentSession.agentId}`} token={authToken} agentId={currentSession.agentId ?? "main"} sessionId={currentSession.id} shopValue={currentSession.mockShopIds ?? []} onShopChange={ids => updateSession(currentSession.id, session => ({ ...session, mockShopIds: ids }))} mcpValue={currentSession.mcpIds ?? []} onMcpChange={ids => updateSession(currentSession.id, session => ({ ...session, mcpIds: ids }))} onManageMcps={() => { setCapabilityTab("mcp"); setView("plugins"); }} value={currentSession.skillIds ?? []} onChange={ids => updateSession(currentSession.id, session => ({ ...session, skillIds: ids }))} onManage={() => { setCapabilityTab("skill"); setView("plugins"); }} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} tagsOnly /></>}
-            leftTools={<><ChatSkillPicker key={`picker-${currentSession.id}-${currentUser?.id}-${currentSession.agentId}`} onUpload={() => document.getElementById("chat-file-upload")?.click()} onUploadFolder={() => document.getElementById("chat-folder-upload")?.click()} onWorkflows={() => { setCapabilityTab("workflow"); setView("plugins"); }} token={authToken} agentId={currentSession.agentId ?? "main"} sessionId={currentSession.id} shopValue={currentSession.mockShopIds ?? []} onShopChange={ids => updateSession(currentSession.id, session => ({ ...session, mockShopIds: ids }))} mcpValue={currentSession.mcpIds ?? []} onMcpChange={ids => updateSession(currentSession.id, session => ({ ...session, mcpIds: ids }))} onManageMcps={() => { setCapabilityTab("mcp"); setView("plugins"); }} value={currentSession.skillIds ?? []} onChange={ids => updateSession(currentSession.id, session => ({ ...session, skillIds: ids }))} onManage={() => { setCapabilityTab("skill"); setView("plugins"); }} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} />
+            tags={<>{currentSession.guideTargetShop&&<span className="guideSelectedShop">{currentSession.guideTargetShop.platform} · {currentSession.guideTargetShop.name}<StudioButton aria-label="移除目标店铺" onClick={()=>updateSession(currentSession.id,session=>({...session,guideTargetShop:undefined}))}>×</StudioButton></span>}<ChatSkillPicker key={`tags-${currentSession.id}-${currentUser?.id}-${currentSession.agentId}`} token={currentSession.localExpert?"":authToken} agentId={currentSession.agentId ?? "main"} sessionId={currentSession.id} shopValue={currentSession.mockShopIds ?? []} onShopChange={ids => updateSession(currentSession.id, session => ({ ...session, mockShopIds: ids }))} mcpValue={currentSession.mcpIds ?? []} onMcpChange={ids => updateSession(currentSession.id, session => ({ ...session, mcpIds: ids }))} onManageMcps={() => { setCapabilityTab("mcp"); setView("plugins"); }} value={currentSession.skillIds ?? []} onChange={ids => updateSession(currentSession.id, session => ({ ...session, skillIds: ids }))} onManage={() => { setCapabilityTab("skill"); setView("plugins"); }} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} tagsOnly /></>}
+            leftTools={<><ChatSkillPicker key={`picker-${currentSession.id}-${currentUser?.id}-${currentSession.agentId}`} onUpload={() => document.getElementById("chat-file-upload")?.click()} onUploadFolder={() => document.getElementById("chat-folder-upload")?.click()} onWorkflows={() => { setCapabilityTab("workflow"); setView("plugins"); }} token={currentSession.localExpert?"":authToken} agentId={currentSession.agentId ?? "main"} sessionId={currentSession.id} shopValue={currentSession.mockShopIds ?? []} onShopChange={ids => updateSession(currentSession.id, session => ({ ...session, mockShopIds: ids }))} mcpValue={currentSession.mcpIds ?? []} onMcpChange={ids => updateSession(currentSession.id, session => ({ ...session, mcpIds: ids }))} onManageMcps={() => { setCapabilityTab("mcp"); setView("plugins"); }} value={currentSession.skillIds ?? []} onChange={ids => updateSession(currentSession.id, session => ({ ...session, skillIds: ids }))} onManage={() => { setCapabilityTab("skill"); setView("plugins"); }} disabled={currentSession.status !== "ready" || currentSession.id.startsWith("run-") || currentSession.id.startsWith("channel-")} />
                     </>}
-            rightTools={<label className="modelSelect">
-                      <ModelPicker
-                        value={selectedModel?.id ?? ""}
-                        onValueChange={value => void setDefaultModel(value)}
-                        disabled={!currentUser || modelSettings.length === 0 || currentSession.status !== "ready"}
-                        aria-label={t("选择默认模型")}
-                        placeholder={selectedModel ? selectedModelLabel : t(selectedModelLabel)}
-                        models={modelSettings.map(model => ({ id: model.id, name: model.displayName || model.modelName, provider: model.provider, modelName: model.modelName, isDefault: model.isDefault, description: t(`${model.modelName}${model.isDefault ? t(" · 默认模型") : ""}`), keywords: [model.modelName, model.provider] }))}
-                      />
-                    </label>}
+            rightTools={conversationModelControl}
           />
         )}
 
-        <div className="scheduleView" hidden={view !== "schedule"}>{<ScheduleConsole key={authToken} isActive={view === "schedule"} userId={currentUser?.id ?? "anonymous"} token={authToken} onLogin={() => setShowAuthModal(true)} onOpenSession={id => void openSession(id)} onModels={() => { setSettingsTab("models"); setView("settings"); }} onManageResources={tab => { setCapabilityTab(tab); setView("plugins"); }} />}</div>
+        <div className="scheduleView" hidden={view !== "schedule"}>{<ScheduleConsole incomingEdit={incomingScheduleEdit} incomingTemplate={incomingTemplate} key={authToken} isActive={view === "schedule"} userId={currentUser?.id ?? "anonymous"} token={authToken} onLogin={() => setShowAuthModal(true)} onOpenSession={id => void openSession(id)} onModels={() => { setSettingsTab("models"); setView("settings"); }} onManageResources={tab => { setCapabilityTab(tab); setView("plugins"); }} />}</div>
         {view === "knowledge" && <KnowledgeConsole key={authToken} token={authToken} onLogin={() => setShowAuthModal(true)} />}
-        {(view === "overview" || view === "plugins") && <StudioConsole view={view} onStartAgentChat={agent => startAgentChat(agent)} capabilityTab={capabilityTab} onCapabilityTabChange={setCapabilityTab} token={authToken} onLogin={() => setShowAuthModal(true)} onOpenSession={id => void openSession(id)} />}
+        {(view === "overview" || view === "plugins") && <StudioConsole onScheduleTemplate={draft=>{setIncomingTemplate({id:Date.now(),draft});setView("schedule");}} view={view} onStartAgentChat={(agent,initialize) => startAgentChat(agent,false,initialize)} capabilityTab={capabilityTab} onCapabilityTabChange={setCapabilityTab} token={authToken} onLogin={() => setShowAuthModal(true)} onOpenSession={id => void openSession(id)} />}
 
         {view === "settings" && (
           <section className="settingsShell">
@@ -1791,6 +2072,10 @@ export function AgentWorkbench({initialView="store", mockAuth:initialMockAuth=fa
         )}
       </section>
 
+      {newExpertOpen&&<ExpertCreateDialog key={currentUser?.id??"guest"} onClose={()=>setNewExpertOpen(false)} onConfirm={createExpertFromConversation} onImport={importExpertFromLink}/>}
+      {shopDialog&&currentSession&&<ShopBackendDialog token={authToken} agentId={currentSession.agentId??'main'} agentName={currentSession.agentName??'MoonClaw 助手'} allowMocks={claimShopMocks||mockAuth} onClose={()=>setShopDialog(false)}/>}
+      {demoSharing&&<DemoAgentShareDialog accountId={currentUser?.id??"guest"} snapshot={demoSharing} onClose={()=>setDemoSharing(null)}/>}
+      {authToken&&groupExpertDialog&&groupExpertDialog.accountId===currentUser?.id&&<AgentShareDialog key={`${groupExpertDialog.accountId}:${groupExpertDialog.agent.id}`} token={authToken} sessionId={groupExpertDialog.sessionId} agent={groupExpertDialog.agent} onClose={()=>setGroupExpertDialog(null)}/>}
       {showTaskSearch&&<TaskSearchDialog query={sessionSearch} onQuery={setSessionSearch} tasks={searchResults} loading={sessionGroups.some(g=>searchPages[g].loading)} error={sessionGroups.some(g=>searchPages[g].error)} hasMore={sessionGroups.some(g=>searchPages[g].hasMore)} onRetry={refreshSearch} onLoadMore={()=>{for(const g of sessionGroups)if(searchPages[g].hasMore)void loadSearchPage(g,searchPages[g].limit);}} onClose={()=>{setShowTaskSearch(false);setSessionSearch("");}} onSelect={id=>{const found=sessions.find(x=>x.id===id);if(!found)return;if(currentSession)updateSession(currentSession.id,item=>({...item,draftInput:input}));setShowTaskSearch(false);setSessionSearch("");if(found.summaryOnly)void openSession(id);else{setCurrentSessionId(id);setInput(found.draftInput??"");setView("task");setMobileNav(false);}}}/>}
       {sessionAction && actionSession && <StudioOverlay label={t("会话管理")} onClose={() => setSessionAction(null)} isDismissable={!(!!sessionBusyId)}><form className="authModal" onSubmit={event => { event.preventDefault(); void editSession(); }}><div className="modalHeader"><h3>{sessionAction.kind === "rename" ? t("重命名会话") : t("删除会话")}</h3><StudioButton type="button" className="closeButton" disabled={!!sessionBusyId} onClick={() => setSessionAction(null)}>×</StudioButton></div>{sessionAction.kind === "rename" ? <label>{t("会话标题")}<StudioInput required maxLength={100} autoFocus value={renameTitle} onChange={event => setRenameTitle(event.target.value)} /></label> : <p><strong>{actionSession.title}</strong><br />{t("会话及消息将永久删除。你可以先导出一份副本。")}</p>}<StudioButton type="submit" disabled={!!sessionBusyId}>{sessionAction.kind === "rename" ? t("保存标题") : t("确认删除")}</StudioButton><StudioButton type="button" className="linkButton" disabled={!!sessionBusyId} onClick={() => setSessionAction(null)}>{t("取消")}</StudioButton></form></StudioOverlay>}
       {showAuthModal && (

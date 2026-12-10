@@ -1,0 +1,40 @@
+.layout.layout{--conversation-canvas:#f8f8fc;--conversation-width:980px;display:flex;flex-direction:row;position:relative;flex:1;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--conversation-canvas);color:var(--ink)}
+.main{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.main>:global(.conversationHeader){flex-shrink:0;height:58px;border-bottom:0;background:var(--conversation-canvas);padding-inline:24px}
+.main>:global(.conversationHeader) :global(.conversationTitleButton){font-size:14px;font-weight:550}
+.viewport.viewport{position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:26px 30px 20px;scrollbar-width:thin;container-type:inline-size}
+.messages.messages{width:100%;max-width:var(--conversation-width,980px);margin:0 auto;padding:0}
+.message.message{min-width:0;max-width:100%;margin:0 0 38px;font-size:14px;line-height:1.95;overflow-wrap:anywhere}
+.user.user{display:flex;flex-direction:column;align-items:flex-end;padding-top:8px}
+.userBubble.userBubble{width:fit-content;max-width:78%;padding:13px 18px;border:1px solid #ece8f7;border-radius:18px 6px 18px 18px;background:#f5f3fc;color:var(--ink);font-weight:450;white-space:pre-wrap}
+.userBubble>p{margin:0}
+.userBubble :global(.aui-markdown)>:last-child{margin-bottom:0}
+.assistant.assistant{padding:12px 0 8px;background:transparent}
+.assistant>p{margin:0 0 18px;white-space:pre-wrap}
+.userTools{margin-top:9px;opacity:.72;color:var(--muted);font-size:11px}
+.userTools :global(.aui-actions){margin-top:0;opacity:1}
+.assistantTools{margin-top:17px}
+.assistantTools [aria-label="回复操作"]{margin-top:0}
+.composer.composer{width:100%;max-width:var(--conversation-width,980px);min-width:0;flex-shrink:0;margin:0;padding:15px 17px 14px;border:1px solid var(--line);border-radius:24px;background:var(--surface);box-shadow:none;color:var(--ink)}
+.composer.composer:focus-within{border-color:color-mix(in srgb,var(--ink) 25%,var(--line))}
+.composer.composer textarea{display:block;width:100%;min-width:0;min-height:84px;max-height:240px;resize:none;outline:0;border:0;border-radius:0;background:transparent;box-shadow:none;padding:4px 2px 10px;font:inherit;font-size:14px;line-height:1.85;color:var(--ink)}
+.composer textarea::placeholder{color:var(--muted)}
+.composer:global(.aui-composer){width:calc(100% - 60px);margin:12px auto 20px}
+.composerTools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.leftTools,.rightTools{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0;max-width:100%}
+.rightTools{margin-left:auto;justify-content:flex-end}
+.composer [data-conversation-send]{display:grid;place-items:center;flex-shrink:0;width:35px;height:35px;min-height:35px;padding:0;border:0;border-radius:50%;background:var(--ink);color:var(--surface);cursor:pointer}
+.composer [data-conversation-send]:disabled,.composer [data-conversation-send][data-disabled]{background:var(--soft);color:var(--muted);opacity:1;cursor:default}
+:global(:root[data-theme="dark"]) .layout{--conversation-canvas:var(--page)}
+:global(:root[data-theme="dark"]) .userBubble{background:var(--soft);border-color:var(--line)}
+@media(max-width:680px){.main>:global(.conversationHeader){padding-inline:14px}.viewport.viewport{padding:20px 16px 12px}.message.message{font-size:13px;margin-bottom:28px}.userBubble.userBubble{max-width:90%;padding:11px 15px}.composer.composer{padding:12px;border-radius:19px}.composer.composer textarea{min-height:70px}.composer:global(.aui-composer){width:calc(100% - 24px);margin-bottom:12px}.composerTools{gap:7px}.leftTools,.rightTools{gap:5px}}
+
+.text{font:inherit;line-height:inherit;overflow-wrap:anywhere}
+.text :where(p){margin:0 0 18px;white-space:pre-wrap}
+.text :where(ul){list-style:disc}.text :where(ol){list-style:decimal}
+.text :where(ul,ol){padding-left:22px;margin:18px 0}.text :where(li){margin:8px 0}.text li::marker{color:var(--muted)}
+.text :where(h1,h2,h3,h4){margin:24px 0 12px;font-weight:600;line-height:1.5}.text :where(h1){font-size:1.45em}.text :where(h2){font-size:1.3em}.text :where(h3,h4){font-size:1.15em}
+.text :where(pre){overflow:auto;padding:16px;border-radius:12px;background:var(--soft);font-size:13px}.text :where(code){font-family:monospace}
+.text :where(table){display:block;width:100%;overflow:auto;border-collapse:collapse;margin:18px 0;font-size:12px}.text :where(th,td){padding:8px 14px;border:1px solid var(--line);vertical-align:top}
+.text :where(a){color:var(--ink);text-decoration:underline}.text :where(blockquote){border-left:3px solid var(--line);padding-left:15px;color:var(--muted)}
+.text>:first-child,.text :global(.aui-markdown)>:first-child{margin-top:0}.text>:last-child,.text :global(.aui-markdown)>:last-child{margin-bottom:0}

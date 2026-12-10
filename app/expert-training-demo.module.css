@@ -1,0 +1,521 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+/* 独立页兜底：仍可整页滚动；嵌入工作台时吃父级高度 */
+.standalone {
+  min-height: 100dvh;
+  height: 100dvh;
+}
+
+.embedded {
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+}
+
+.shell {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 22px 32px;
+  border-bottom: 1px solid var(--line);
+}
+
+.headerCopy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.headerCopy strong {
+  font-size: 16px;
+}
+
+.headerCopy span,
+.intro {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: none;
+}
+
+.headerActions button,
+.toolbar button,
+.fileActions button,
+.confirmActions button,
+.scheduleFooter button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.headerActions button[data-primary="true"],
+.toolbar button[data-primary="true"],
+.confirmActions button[data-primary="true"],
+.scheduleFooter button[data-primary="true"] {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+
+.headerActions button:disabled,
+.toolbar button:disabled,
+.fileActions button:disabled,
+.confirmActions button:disabled,
+.scheduleFooter button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 32px;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.progress {
+  flex: 1;
+  min-width: 160px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.body {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 32px 28px;
+}
+
+.label {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 28px;
+}
+
+.userMessage {
+  margin: 24px 0 32px auto;
+  max-width: 78%;
+  padding: 17px 20px;
+  background: var(--soft);
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+.assistantMessage {
+  margin: 0 0 38px;
+}
+
+.author {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+.markdown {
+  font-size: 14px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.markdown p {
+  margin: 0 0 14px;
+}
+
+.markdown h3 {
+  font-size: 16px;
+  margin: 24px 0 12px;
+}
+
+.markdown ul {
+  list-style: disc;
+  padding-left: 22px;
+  margin: 12px 0 18px;
+}
+
+.markdown ol {
+  list-style: decimal;
+  padding-left: 22px;
+  margin: 12px 0 18px;
+}
+
+.markdown li {
+  margin: 5px 0;
+}
+
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin: 20px 0;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  vertical-align: top;
+  text-align: left;
+}
+
+.markdown th {
+  background: var(--soft);
+}
+
+.markdown blockquote {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--line);
+  color: var(--secondary);
+  background: var(--soft);
+}
+
+.attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+  max-width: 560px;
+}
+
+.fileCard {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 12px 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.fileGlyph {
+  width: 40px;
+  height: 50px;
+  border-radius: 6px;
+  background: #3478d5;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.fileMeta {
+  min-width: 0;
+}
+
+.fileMeta strong {
+  display: block;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.fileMeta p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.fileActions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filePreview {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+  color: var(--secondary);
+}
+
+.confirmCard,
+.connectorCard,
+.scheduleCard {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.confirmCard header,
+.connectorCard header,
+.scheduleCard header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.confirmCard header strong,
+.connectorCard header strong,
+.scheduleCard header strong {
+  font-size: 13px;
+}
+
+.confirmCard header small,
+.connectorCard header small,
+.scheduleCard header small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.confirmCard h4,
+.scheduleCard h3 {
+  margin: 8px 0;
+  font-size: 15px;
+}
+
+.confirmCard p,
+.connectorCard p,
+.scheduleCard p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--secondary);
+}
+
+.confirmActions,
+.scheduleFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.connectorCard[data-status="bound"] {
+  border-color: #86b7fe;
+  background: #f5f9ff;
+}
+
+.connectorCard dl,
+.scheduleCard dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.connectorCard dt,
+.scheduleCard dt {
+  color: var(--muted);
+}
+
+.connectorCard dd,
+.scheduleCard dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #0f766e;
+}
+
+.doneBanner {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--secondary);
+}
+
+@media (max-width: 850px) {
+  .header,
+  .toolbar {
+    padding: 16px;
+  }
+
+  .body {
+    padding: 22px 16px 48px;
+  }
+
+  .header {
+    flex-direction: column;
+  }
+
+  .userMessage {
+    max-width: 100%;
+  }
+}
+
+
+.embedded .toolbar {
+  padding: 10px 24px;
+}
+
+.embedded .body {
+  max-width: 880px;
+  padding: 24px 32px 20px;
+}
+
+.artifactsHint {
+  padding: 22px 20px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+
+.refBadge {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.refBadge[data-ref="yes"] {
+  color: #0f766e;
+}
+
+.indexHint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.doneBanner p {
+  margin: 0 0 8px;
+}
+
+.doneBanner p:last-child {
+  margin-bottom: 0;
+}
+
+
+.composerDock { flex:none;width:100%;max-width:1040px;padding:12px 30px 20px;margin:0 auto; }
+.pendingAttachments{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.pendingAttachments>span{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.pendingAttachments button{border:0;background:transparent;min-height:20px;padding:2px;color:var(--muted)}
+
+.composer {
+  max-width: 896px;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 3px 16px #00000004;
+  padding: 14px 16px;
+}
+
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  max-height: 160px;
+  resize: vertical;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+  padding: 0;
+  color: var(--ink);
+}
+
+.composerBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  gap: 12px;
+}
+
+.composerBar > span {
+  color: var(--secondary);
+  font-size: 12px;
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  color: var(--surface);
+  background: var(--ink);
+  cursor: pointer;
+}
+
+.send:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+@media (max-width: 850px) {
+  .composerDock {
+    padding: 12px 12px 12px;
+  }
+}
+
+.artifactPreview{padding:20px;font-size:13px;line-height:1.85}

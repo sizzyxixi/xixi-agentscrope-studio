@@ -1,4 +1,6 @@
 "use client";
+import { UserMessageActions } from "./ConversationMessageActions";
+import { ConversationLayout, ConversationViewport, ConversationMessages, ConversationMessage, ConversationText, ConversationComposer, ConversationComposerTools } from "./ConversationPrimitives";
 import { ReplyActions } from "./ConversationFeedback";
 import Image from 'next/image';
 import { readPublicationMessage, type PublicationMessagePreview } from './product-publication-message';
@@ -52,8 +54,8 @@ import {
   Square,
   Wrench,
   Check,
-  PanelLeftOpen,
-  PanelLeftClose,
+  PanelRightOpen,
+  PanelRightClose,
   Image as ImageIcon,
 } from "lucide-react";
 
@@ -77,7 +79,7 @@ export type ConversationMessage = {
 function Markdown() {
   const workspace = useFiles();
   return (
-    <MarkdownTextPrimitive
+    <ConversationText><MarkdownTextPrimitive
       className="aui-markdown"
       remarkPlugins={[remarkGfm]}
       urlTransform={(url) =>
@@ -111,7 +113,7 @@ function Markdown() {
             </a>
           ) : null,
       }}
-    />
+    /></ConversationText>
   );
 }
 function Reasoning({ timing, status }: ReasoningMessagePartProps) {
@@ -302,16 +304,15 @@ function NextStepSuggestions() {
 }
 
 function AssistantMessage() {
-  return (
-    <MessagePrimitive.Root className="aui-message aui-assistant">
+  return <MessagePrimitive.Root asChild>
+    <ConversationMessage speaker="assistant" toolbar={<Footer />}>
       <AssistantActivity />
       <MessagePrimitive.Error />
       <MessageResources />
       <MessageFiles />
-      <Footer />
       <NextStepSuggestions />
-    </MessagePrimitive.Root>
-  );
+    </ConversationMessage>
+  </MessagePrimitive.Root>;
 }
 function MessageResources() {
   const resources = useAuiState(state => state.message.metadata.custom.resources) as { id: string; kind: string; name: string }[] | undefined;
@@ -331,19 +332,17 @@ function MessagePublicationProducts() {
 
 function UserMessage() {
   const publication = useAuiState(state => state.message.metadata.custom.publication) as PublicationMessagePreview | null;
-  return (
-    <MessagePrimitive.Root className="aui-message aui-user">
-      <div className="aui-user-bubble" data-publication={publication ? true : undefined}>
-        <MessagePublicationProducts />
-        <MessagePrimitive.Parts components={{ Text: Markdown }} />
-      </div>
-      <MessageResources />
-      <MessageFiles />
-      <ActionBarPrimitive.Root className="aui-actions aui-user-actions">
-        <CopyMessageButton label="复制用户消息" />
-      </ActionBarPrimitive.Root>
-    </MessagePrimitive.Root>
-  );
+  const date = useAuiState(state => state.message.createdAt);
+  const text = useAuiState(state => state.message.parts.filter(part => part.type === "text").map(part => part.type === "text" ? part.text : "").join("\n"));
+  return <MessagePrimitive.Root asChild>
+    <ConversationMessage speaker="user"
+      bubbleProps={{ "data-publication": publication ? true : undefined } as React.HTMLAttributes<HTMLDivElement>}
+      afterBubble={<><MessageResources /><MessageFiles /></>}
+      toolbar={<ActionBarPrimitive.Root><UserMessageActions text={text} createdAt={date?.toISOString()} copyControl={<CopyMessageButton label="复制用户消息"/>}/></ActionBarPrimitive.Root>}>
+      <MessagePublicationProducts />
+      <MessagePrimitive.Parts components={{ Text: Markdown }} />
+    </ConversationMessage>
+  </MessagePrimitive.Root>;
 }
 
 export function AssistantConversation({
@@ -359,6 +358,7 @@ export function AssistantConversation({
   rightTools,
   welcome,
   agentControl,
+  expertPanel,
   afterComposer,
   token,
   sessionId,
@@ -384,8 +384,9 @@ export function AssistantConversation({
   rightTools: ReactNode;
   welcome: ReactNode;
   agentControl?: ReactNode;
+  expertPanel?: ReactNode;
   afterComposer?: ReactNode;
-  header?: (filePanelToggle: ReactNode) => ReactNode;
+  header?: (filePanelToggle: ReactNode,onExpert:()=>void) => ReactNode;
 }) {
   const { t } = usePreferences();
   const hasConversation = messages.some(message => message.role === "user");
@@ -468,20 +469,19 @@ export function AssistantConversation({
   return (
     <FileProvider value={workspace}>
       <AssistantRuntimeProvider runtime={runtime}>
-        <div className="aui-workspace">
-          <div className="aui-conversation-main">
-            {header?.(hasConversation ? <Hint content={t(workspace.open ? "收起文件侧栏" : "展开文件侧栏")}><StudioButton
+        <ConversationLayout conversationId={`${accountId}:${sessionId}`} sidebar={<FilePanel expert={expertPanel}/>} header={header?.(<Hint content={t(workspace.open ? "收起侧边栏" : "打开侧边栏")}><StudioButton
               type="button"
               className="iconButton conversationFilesToggle"
               onClick={() => workspace.setOpen(!workspace.open)}
-              aria-label={t(workspace.open ? "收起文件侧栏" : "展开文件侧栏")}
+              aria-label={t(workspace.open ? "收起侧边栏" : "打开侧边栏")}
 
               aria-expanded={workspace.open}
-            >{workspace.open ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}</StudioButton></Hint> : null)}
+            >{workspace.open ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}</StudioButton></Hint>,()=>{workspace.setPanelTab("expert");workspace.setOpen(true);})}>
             <ThreadPrimitive.Root className={`aui-thread${afterComposer&&!hasConversation?" aui-home-thread":""}`}>
-              <ThreadPrimitive.Viewport className="aui-viewport" autoScroll={hasConversation} scrollToBottomOnInitialize={hasConversation}>
+              <ThreadPrimitive.Viewport asChild autoScroll={hasConversation} scrollToBottomOnInitialize={hasConversation}>
+                <ConversationViewport className="aui-viewport">
                 <ConversationMapAui side="right" className="aui-conversation-map" />
-                <div className="aui-conversation-messages">
+                <ConversationMessages>
                 {!hasConversation && <ThreadPrimitive.Empty>{welcome}</ThreadPrimitive.Empty>}
                 <ThreadPrimitive.Messages
                   components={{
@@ -490,17 +490,19 @@ export function AssistantConversation({
                     SystemMessage: AssistantMessage,
                   }}
                 />
-                </div>
+                </ConversationMessages>
                 {hasConversation && <ThreadPrimitive.ScrollToBottom
                   className="aui-scroll"
                   aria-label="滚动到底部"
                 >
                   <ChevronDown size={18} />
                 </ThreadPrimitive.ScrollToBottom>}
+                </ConversationViewport>
               </ThreadPrimitive.Viewport>
 
               <ComposerPrimitive.AttachmentDropzone>
-                <ComposerPrimitive.Root className="aui-composer">
+                <ComposerPrimitive.Root asChild>
+                  <ConversationComposer mode="text" className="aui-composer">
                   <ComposerPrimitive.TriggerPopoverRoot>
                     <ComposerFiles />
                     {tags}
@@ -519,23 +521,21 @@ export function AssistantConversation({
                       addAttachmentOnPaste
                       disabled={status !== "ready"}
                     />
-                    <div className="composerBar">
-                      <div className="leftTools">
+                    <ConversationComposerTools left={<>
                         {leftTools}
                         {!hasConversation && agentControl && <div className="aui-agent-control">{agentControl}</div>}
-                      </div>
-                      <div className="rightTools">
+                      </>} right={<>
                         {rightTools}
                         {status === "streaming" ? (
                           <ComposerPrimitive.Cancel
-                            className="aui-send"
+                            className="aui-send" data-conversation-send
                             aria-label="停止回复"
                           >
                             <Square size={16} />
                           </ComposerPrimitive.Cancel>
                         ) : (
                           <ComposerPrimitive.Send
-                            className="aui-send"
+                            className="aui-send" data-conversation-send
                             aria-label="发送"
                             disabled={
                               status !== "ready" ||
@@ -545,16 +545,14 @@ export function AssistantConversation({
                             <ArrowUp size={20} />
                           </ComposerPrimitive.Send>
                         )}
-                      </div>
-                    </div>
+                      </>}/>
                   </ComposerPrimitive.TriggerPopoverRoot>
+                  </ConversationComposer>
                 </ComposerPrimitive.Root>
               </ComposerPrimitive.AttachmentDropzone>
               {!hasConversation && afterComposer}
             </ThreadPrimitive.Root>
-          </div>
-          {hasConversation && <FilePanel />}
-        </div>
+        </ConversationLayout>
       </AssistantRuntimeProvider>
     </FileProvider>
   );

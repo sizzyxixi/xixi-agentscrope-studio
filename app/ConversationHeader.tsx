@@ -1,42 +1,13 @@
 "use client";
-import { StudioInput, StudioButton } from "./StudioControls";
-
-import { useRef, useState, type ReactNode } from "react";
-import { Download, Pencil } from "lucide-react";
+import { StudioInput,StudioButton } from "./StudioControls";
+import { useRef,useState,type ReactNode } from "react";
+import { Archive,Copy,Ellipsis,GitBranch,Store,Trash2 } from "lucide-react";
 import { Hint } from "@/components/hero-ui/tooltip";
-import { usePreferences } from "@/components/PreferencesProvider";
-import { AgentAvatar } from "./AgentAvatar";
-
-export function ConversationHeader({ title, agentName, agentAvatar, disabled, navigation, fileToggle, onRename, onExport }: {
-  title: string; agentName: string; agentAvatar?: string; disabled: boolean;
-  navigation: ReactNode; fileToggle: ReactNode;
-  onRename: (title: string) => Promise<boolean>; onExport: () => void;
-}) {
-  const { t } = usePreferences();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(title);
-  const saving = useRef(false);
-  const cancelled = useRef(false);
-  const save = async () => {
-    if (saving.current || cancelled.current) return;
-    if (draft.trim() === title) { setEditing(false); return; }
-    saving.current = true;
-    try { if (await onRename(draft)) setEditing(false); }
-    finally { saving.current = false; }
-  };
-  return <header className="conversationHeader">
-    <div className="conversationHeaderIdentity">
-      {navigation}
-      <div className="conversationHeaderAgent"><AgentAvatar value={agentAvatar} className="conversationHeaderAvatar" /><span>{agentName}</span></div>
-      <span className="conversationHeaderDivider" aria-hidden="true" />
-      {editing ? <form className="conversationTitleForm" onSubmit={event => { event.preventDefault(); void save(); }}>
-        <StudioInput autoFocus aria-label={t("会话标题")} maxLength={100} value={draft} disabled={disabled} onFocus={event => event.currentTarget.select()} onChange={event => setDraft(event.target.value)} onBlur={() => void save()} onKeyDown={event => {
-          if (event.key === "Escape") { event.preventDefault(); cancelled.current = true; setEditing(false); }
-        }} />
-      </form> : <StudioButton type="button" className="conversationTitleButton" aria-label={t("编辑会话标题")} disabled={disabled} onClick={() => { cancelled.current = false; setDraft(title); setEditing(true); }}>
-        <span>{title}</span><Pencil size={14} aria-hidden="true" />
-      </StudioButton>}
-    </div>
-    <div className="conversationHeaderActions"><Hint content={t("导出会话")}><StudioButton type="button" className="iconButton" aria-label={t("导出会话")} onClick={onExport}><Download size={18} /></StudioButton></Hint>{fileToggle}</div>
-  </header>;
+import { DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem,DropdownMenuSeparator } from "@/components/hero-ui/dropdown-menu";
+export type ConversationHeaderActions={onCopy?:()=>void;onBranch?:()=>void;onArchive?:()=>void;onDelete?:()=>void;onShop?:()=>void;archived?:boolean};
+export function ConversationHeader({title,agentName,disabled,navigation,fileToggle,onRename,onExpert,onCopy,onBranch,onArchive,onDelete,onShop,archived}:ConversationHeaderActions&{title:string;agentName:string;agentAvatar?:string;disabled:boolean;navigation:ReactNode;fileToggle:ReactNode;onRename:(title:string)=>Promise<boolean>;onExpert?:()=>void;onExport?:()=>void}){
+ const [editing,setEditing]=useState(false),[draft,setDraft]=useState(title);const saving=useRef(false),cancelled=useRef(false);
+ const save=async()=>{if(saving.current||cancelled.current)return;if(draft.trim()===title){setEditing(false);return;}saving.current=true;try{if(await onRename(draft))setEditing(false);}finally{saving.current=false;}};
+ return <header className="conversationHeader"><div className="conversationHeaderIdentity">{navigation}{editing?<form className="conversationTitleForm" onSubmit={e=>{e.preventDefault();void save();}}><StudioInput autoFocus aria-label="会话标题" maxLength={100} value={draft} disabled={disabled} onFocus={e=>e.currentTarget.select()} onChange={e=>setDraft(e.target.value)} onBlur={()=>void save()} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();cancelled.current=true;setEditing(false);}}}/></form>:<StudioButton type="button" className="conversationTitleButton" aria-label="编辑会话标题" title={title} disabled={disabled} onClick={()=>{cancelled.current=false;setDraft(title);setEditing(true);}}><span>{title}</span></StudioButton>}</div>
+ <div className="conversationHeaderActions"><StudioButton type="button" className="conversationExpertName" onClick={onExpert} title="查看智能体">{agentName}</StudioButton><DropdownMenu><DropdownMenuTrigger asChild><StudioButton className="iconButton" aria-label="更多会话操作"><Ellipsis size={18}/></StudioButton></DropdownMenuTrigger><DropdownMenuContent className="xixiDropdownPopup" align="end"><DropdownMenuItem disabled={!onCopy} onSelect={onCopy}><Copy/>复制会话内容</DropdownMenuItem><DropdownMenuItem disabled={!onBranch||disabled} onSelect={onBranch}><GitBranch/>创建聊天分支</DropdownMenuItem><DropdownMenuItem disabled={!onArchive||disabled} onSelect={onArchive}><Archive/>{archived?'取消归档':'归档'}</DropdownMenuItem><DropdownMenuSeparator/><DropdownMenuItem disabled={!onDelete||disabled} className="sessionDeleteItem" onSelect={onDelete}><Trash2/>删除</DropdownMenuItem></DropdownMenuContent></DropdownMenu><Hint content="打开店铺后台"><StudioButton type="button" className="iconButton" aria-label="打开店铺后台" onClick={onShop} disabled={!onShop}><Store size={18}/></StudioButton></Hint>{fileToggle}</div></header>;
 }

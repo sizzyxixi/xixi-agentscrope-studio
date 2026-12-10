@@ -36,6 +36,7 @@ type Model = { id: string; displayName: string; modelName: string; provider?: st
 type Options = { agents: Choice[]; skills: Choice[]; mcps: Choice[]; shops: Shop[] };
 type Config = { frequency: string; next_run: string; start_at?: string; timezone: string; model_id: string; agent_id: string; skill_ids: string[]; mcp_ids: string[]; shop_ids: string[]; weekdays: number[]; interval_value: number; interval_unit: string; end_date: string; end_at?: string; time?: string; month_day?: number; month_days?: number[]; month?: number; source_template_id?: string };
 type Task = { id: string; kind: "schedule"; name: string; content: string; enabled: boolean; config: Config; updated_at: string; revision: number; executing: boolean; status: "active" | "paused" | "ended" };
+export type IncomingScheduleTemplate={name:string;content:string;config:Partial<Config>};
 type Draft = Omit<Task, "id" | "updated_at" | "revision" | "status" | "executing"> & { id?: string; revision?: number; request_id?: string };
 type Template = { id: string; name: string; name_en: string; content: string; content_en: string; description: string; description_en: string; icon: string; config: Partial<Config> };
 type Run = AutomationRun;
@@ -75,7 +76,7 @@ function recurrence(config: Config, language = "zh-CN") {
   return `${frequencyNames[config.frequency] ?? config.frequency} ${time}`;
 }
 
-export default function ScheduleConsole({ token, onLogin, onOpenSession, onModels, userId, onManageResources, isActive = true }: { isActive?: boolean; userId: string; token: string; onLogin: () => void; onOpenSession: (id: string) => void; onManageResources?: (tab: "skill" | "mcp" | "agent" | "workflow") => void; onModels: () => void }) {
+export default function ScheduleConsole({ token, onLogin, onOpenSession, onModels, userId, onManageResources, isActive = true,incomingTemplate,incomingEdit }: { incomingEdit?:{key:number;id:string}; incomingTemplate?:{id:number;draft:IncomingScheduleTemplate};isActive?: boolean; userId: string; token: string; onLogin: () => void; onOpenSession: (id: string) => void; onManageResources?: (tab: "skill" | "mcp" | "agent" | "workflow") => void; onModels: () => void }) {
   const { t, language } = usePreferences();
   const [tab, setTab] = useState("tasks");
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -229,6 +230,20 @@ export default function ScheduleConsole({ token, onLogin, onOpenSession, onModel
     }
     setError(""); setAttachments([]); setPlus(false); setTemplatesOpen(false);
   };
+  const importedTemplate=useRef(0);
+  useEffect(()=>{if(!incomingTemplate||importedTemplate.current===incomingTemplate.id)return;importedTemplate.current=incomingTemplate.id;const next=incomingTemplate.draft;const defaults=defaultConfig();queueMicrotask(()=>{setDraft({kind:'schedule',request_id:randomId(),name:next.name,content:next.content,enabled:false,config:{...defaults,...next.config,timezone:zone,model_id:'',shop_ids:[],skill_ids:[],mcp_ids:[]}});setAttachments([]);setMockShopIds([]);setError('');});},[incomingTemplate,zone,setError]);
+  const openedIncomingEdit=useRef(0);
+  useEffect(()=>{
+    if(!incomingEdit||!token||openedIncomingEdit.current===incomingEdit.key)return;
+    const controller=new AbortController();
+    void consoleApi<{resource:Task}>(token,`resources/${encodeURIComponent(incomingEdit.id)}`,"GET",undefined,controller.signal).then(({resource:task})=>{
+      if(controller.signal.aborted)return;
+      openedIncomingEdit.current=incomingEdit.key;
+      originalConfig.current=task.config;timingEdited.current=false;
+      setDraft({...task,config:projectSchedule(task.config,zone)});setAttachments([]);setPlus(false);setError("");
+    }).catch(cause=>{if(!controller.signal.aborted)setError(cause.message);});
+    return()=>controller.abort();
+  },[incomingEdit,token,zone,setError]);
   const save = async (event: FormEvent) => {
     event.preventDefault(); if (!draft) return;
     if (saving) return;
@@ -245,7 +260,7 @@ export default function ScheduleConsole({ token, onLogin, onOpenSession, onModel
     try {
       const saved = await consoleApi<{ resource: Task }>(token, draft.id ? `resources/${draft.id}` : "resources", draft.id ? "PUT" : "POST", { ...draft, config: savedConfig });
       setMockShopsByTask(previous => ({ ...previous, [saved.resource.id]: mockShopIds }));
-      setDraft(null); switchTab("tasks"); setTaskStatus("active"); setTaskPage(1); setAttachments([]); setNotice(draft.id ? "任务更新成功。" : "任务创建成功。"); await refresh();
+      setDraft(null); switchTab("tasks"); setTaskStatus(draft.enabled?"active":"paused"); setTaskPage(1); setAttachments([]); setNotice(draft.id ? "任务更新成功。" : "任务创建成功。"); await refresh();
     } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
   };
   const mutate = async (task: Task, action: "run" | "toggle" | "delete") => {

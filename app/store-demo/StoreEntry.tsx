@@ -8,6 +8,7 @@ import { Compass, ChevronRight, Send, FileText, Paperclip, Plus, Sparkles, Store
 import type { AgentProfile } from "../AgentEditor";
 import { TargetShopPicker, type TargetShop } from "./TargetShopPicker";
 import { StoreAgentPicker } from "./StoreAgentPicker";
+import { useLocalExperts } from "../use-local-experts";
 import marketPreview from "./market-preview.json";
 import {NewUserGuideDialog} from "./NewUserGuideDialog";
 import {GuideHomeRecommendations} from "../GuideHomeRecommendations";
@@ -51,7 +52,7 @@ function Artwork({ agent }: { agent: Agent }) {
   </span>;
 }
 
-export default function StoreEntry({ embedded = false, token = "", accountId = "guest", onSend, publicationContext, onConversation,onCreate,taskTabs,modelControl }: { embedded?: boolean; taskTabs?: ReactNode; modelControl?: ReactNode; token?: string; accountId?: string; onSend?:(task:StoreTask)=>Promise<void>; publicationContext?: ProductPublicationContext;onConversation?:(prompt:string)=>void;onCreate?:()=>void }) {
+export default function StoreEntry({ embedded = false, token = "", accountId = "guest", onSend, publicationContext, onConversation,onCreate,onNewExpert,onMoreExperts,taskTabs,modelControl }: { embedded?: boolean; taskTabs?: ReactNode; modelControl?: ReactNode; token?: string; accountId?: string; onSend?:(task:StoreTask)=>Promise<void>; publicationContext?: ProductPublicationContext;onConversation?:(prompt:string)=>void;onCreate?:()=>void;onNewExpert?:()=>void;onMoreExperts?:()=>void }) {
   const [guideOpen,setGuideOpen]=useState(false);
   const [homeState,setHomeState]=useState<StoreHomeState|null>(null);
   const [homeRevision,setHomeRevision]=useState(0);
@@ -71,6 +72,7 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
     return()=>cancelAnimationFrame(frame);
   },[accountId,publicationContext]);
   const [agents, setAgents] = useState<Agent[]>(initialAgents);
+  const localExperts=useLocalExperts(accountId);
   const [target, setTarget] = useState<{ agentId: string; accountId: string; shop: TargetShop | null } | null>(() => publicationContext ? {
     agentId: publicationAgentId(publicationContext.shop.platform), accountId,
     shop: { id: publicationContext.shop.id, name: publicationContext.shop.name, site: publicationContext.shop.site, type: '', authorized: true },
@@ -91,7 +93,8 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
   const dragDepth = useRef(0);
   const contextAgentId = publicationContext ? publicationAgentId(publicationContext.shop.platform) : '';
   const publicationAgent = publicationContext && !agents.some(agent=>agent.id===contextAgentId) ? { id:contextAgentId,name:`${publicationContext.shop.platform} 店铺运营`,enabled:true,config:{description:`${publicationContext.shop.platform} 店铺运营智能体`} } : null;
-  const visibleAgents = publicationAgent ? [...agents,publicationAgent] : agents;
+  const availableAgents=[...localExperts,...agents.filter(agent=>!localExperts.some(local=>local.id===agent.id))];
+  const visibleAgents = publicationAgent ? [...availableAgents,publicationAgent] : availableAgents;
   const displayState=homeState??(guideProfile.stage==='还未开店'?'unopened':'opened');
   const recommendedAgents=displayState==='connected'?visibleAgents.filter(agent=>agent.enabled&&storeHomeConnectedShops.some(shop=>guideListingAgentId(shop.platform)===agent.id)):[];
   const current = visibleAgents.find(agent => agent.id === selectedId) ?? visibleAgents[0];
@@ -204,14 +207,14 @@ export default function StoreEntry({ embedded = false, token = "", accountId = "
           </section>}
           {files.length > 0 && <div className={s.attachments}>{files.map(item => <div key={item.id} className={s.file}><span className={s.fileIcon}><FileText size={19} /></span><span><strong title={item.file.name}>{item.file.name}</strong><small>{item.file.size < 1024 * 1024 ? `${Math.max(1, Math.round(item.file.size / 1024))} KB` : `${(item.file.size / 1024 / 1024).toFixed(1)} MB`} · 已添加</small></span><button type="button" aria-label={`移除附件 ${item.file.name}`} disabled={sending} onClick={() => setFiles(previous => previous.filter(file => file.id !== item.id))}><X size={13} /></button></div>)}</div>}
           <div className={s.tools}>
-            <div className={s.leftTools}><button type="button" className={s.add} aria-label="添加附件" title="添加附件，也可拖入文件" onClick={() => fileRef.current?.click()} disabled={sending}><Plus size={22} strokeWidth={1.6} /></button><input ref={fileRef} type="file" multiple hidden onChange={onFileChange} /><StoreAgentPicker agents={baseAgents} value={current?.id} disabled={sending || !!attachedPublication} onChange={choose}/>{attachedPublication ? <span className={s.listingShop}><Store size={15}/>{attachedPublication.shop.name} · {attachedPublication.shop.site}</span> : current && <TargetShopPicker key={`${accountId}:${current.id}`} agentId={current.id} agentName={current.name} value={target?.agentId === current.id && target.accountId === accountId ? target.shop : null} disabled={sending} onChange={shop => { setTarget({ agentId: current.id, accountId, shop }); }} />}</div>
+            <div className={s.leftTools}><button type="button" className={s.add} aria-label="添加附件" title="添加附件，也可拖入文件" onClick={() => fileRef.current?.click()} disabled={sending}><Plus size={22} strokeWidth={1.6} /></button><input ref={fileRef} type="file" multiple hidden onChange={onFileChange} /><StoreAgentPicker agents={baseAgents} value={current?.id} disabled={sending || !!attachedPublication} onChange={choose} onMore={onMoreExperts} onCreate={onNewExpert}/>{attachedPublication ? <span className={s.listingShop}><Store size={15}/>{attachedPublication.shop.name} · {attachedPublication.shop.site}</span> : current && <TargetShopPicker key={`${accountId}:${current.id}`} agentId={current.id} agentName={current.name} value={target?.agentId === current.id && target.accountId === accountId ? target.shop : null} disabled={sending} onChange={shop => { setTarget({ agentId: current.id, accountId, shop }); }} />}</div>
             <div className={s.rightTools}>{modelControl}<button type="button" onClick={submit} className={s.send} aria-label="发送任务" disabled={(!text.trim() && !files.length) || sending || !current}>{sending ? <span className={s.spinner} /> : <Send size={16} fill="currentColor" strokeWidth={1.5} />}</button></div>
           </div>
           {dragging && <div className={s.dropOverlay}><Paperclip size={25} /><strong>松开，添加经营资料</strong></div>}
         </form>
         <div aria-live="polite">{error && <p role="alert" className={s.error}>{error}</p>}</div>
         {!attachedPublication&&current&&<GuideHomeRecommendations key={homeRevision} previewState={displayState} onConnected={()=>{setHomeState("connected");}} accountId={accountId} token={token} profile={guideProfile} agentId={current.id} onPrompt={(prompt,slots)=>{setText(prompt);setPromptSlots(slots??[]);setTarget(null);inputRef.current?.focus();}} onCreate={()=>onCreate?.()} onConversation={onConversation}/>}
-        {!attachedPublication&&current?.id==='main'&&recommendedAgents.length>0&&<section className={s.recommendedAgents} aria-label="已连接店铺智能体推荐"><header><h2>店铺运营专家推荐</h2></header><div>{recommendedAgents.map(agent=><button type="button" key={agent.id} onClick={()=>choose(agent)}><Artwork agent={agent}/><span><strong>{agent.name}</strong><small>{agent.config.description}</small></span><ChevronRight size={17}/></button>)}</div></section>}
+        {!attachedPublication&&current?.id==='main'&&recommendedAgents.length>0&&<section className={s.recommendedAgents} aria-label="已连接店铺智能体推荐"><header><h2>店铺运营智能体推荐</h2></header><div>{recommendedAgents.map(agent=><button type="button" key={agent.id} onClick={()=>choose(agent)}><Artwork agent={agent}/><span><strong>{agent.name}</strong><small>{agent.config.description}</small></span><ChevronRight size={17}/></button>)}</div></section>}
         {current?.id!=='main'&&<section className={s.promptGuide} aria-labelledby="store-prompt-heading">
           <h2 id="store-prompt-heading" className={s.srOnly}>尝试以下提示词</h2>
           <div className={s.promptTabs} role="tablist" aria-label="提示词分类">

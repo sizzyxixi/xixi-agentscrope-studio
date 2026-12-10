@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/hero-ui/dropdown-menu";
+import { ChevronRight, Copy, MoreHorizontal, Plus, Share2, Trash2 } from "lucide-react";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/hero-ui/dropdown-menu";
 import { FormDialog, FormDialogFooter, formDialogClasses as f } from "@/components/hero-ui/form-dialog";
 import { groupSessionsByAgent, type AgentSession, type SessionAgentGroup } from "./session-agent-groups";
 import s from "./agent-session-list.module.css";
@@ -13,10 +13,12 @@ type Props<T extends AgentSession> = {
   busy: boolean;
   renderSession: (session: T) => ReactNode;
   onCreate: (group: SessionAgentGroup<T>) => void;
+  onShare: (group: SessionAgentGroup<T>) => void;
+  onCopy: (group: SessionAgentGroup<T>) => void;
   onDelete: (sessions: T[]) => Promise<string[]>;
 };
 
-export function AgentSessionList<T extends AgentSession>({ accountId, sessions, busy, renderSession, onCreate, onDelete }: Props<T>) {
+export function AgentSessionList<T extends AgentSession>({ accountId, sessions, busy, renderSession, onCreate, onShare, onCopy, onDelete }: Props<T>) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [batch, setBatch] = useState<{ id: string; name: string } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -67,6 +69,9 @@ export function AgentSessionList<T extends AgentSession>({ accountId, sessions, 
         <button type="button" className={s.action} aria-label={`新建${group.name}会话`} title="新建会话" disabled={busy} onClick={() => { if (collapsed[group.id]) toggleGroup(group.id); onCreate(group); }}><Plus size={15}/></button>
         <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className={s.action} aria-label={`管理${group.name}的会话`} title="更多操作" disabled={busy}><MoreHorizontal size={16}/></button></DropdownMenuTrigger>
           <DropdownMenuContent className="xixiDropdownPopup" align="start" side="right" sideOffset={8}>
+            <DropdownMenuItem disabled={busy} onSelect={() => onShare(group)}><Share2/>分享智能体</DropdownMenuItem>
+            <DropdownMenuItem disabled={busy} onSelect={() => onCopy(group)}><Copy/>复制智能体</DropdownMenuItem>
+            <DropdownMenuSeparator/>
             <DropdownMenuItem disabled={busy || !group.sessions.some(session => session.status === "ready")} onSelect={() => { setBatch({id:group.id,name:group.name}); setSelected(new Set()); setError(""); }}><Trash2/>批量删除会话</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
