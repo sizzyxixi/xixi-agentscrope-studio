@@ -8,10 +8,11 @@ import { useToast } from "@/components/OperationFeedback";
 import { StudioButton, StudioTextarea, StudioInput, FieldLabel } from "./StudioControls";
 import { randomId } from "@/lib/browser-id";
 import { downloadFile } from "./StudioConsole";
-import { buildFeedbackLogs, cancelFeedback, feedbackChanged, readFeedbackRecords, saveFeedback, type FeedbackTarget, type FeedbackRecord } from "./conversation-feedback-store";
+import { buildFeedbackLogs, cancelFeedback, feedbackChanged, readFeedbackRecords, saveFeedback, type FeedbackTarget, type FeedbackRecord, type FeedbackImage, submittedFeedbackReasons } from "./conversation-feedback-store";
+import { FeedbackAttachments, useFeedbackAttachments } from "./FeedbackAttachments";
 import s from "./conversation-feedback.module.css";
 
-export const ConversationFeedbackContext = createContext<{ target: FeedbackTarget | null; accountId: string; report: (target: FeedbackTarget, messageId?: string, mode?: "dislike" | "report") => void; branch: (messageId: string) => void }>({target:null,accountId:"guest",report:()=>{},branch:()=>{}});
+export const ConversationFeedbackContext = createContext<{ target: FeedbackTarget | null; accountId: string; report: (target: FeedbackTarget, messageId?: string, mode?: "dislike" | "report", image?: FeedbackImage) => void; branch: (messageId: string) => void }>({target:null,accountId:"guest",report:()=>{},branch:()=>{}});
 const feedbackReasons = ["回答不准确", "未解决问题", "回答不完整", "响应速度慢", "其他"];
 function subscribe(callback: () => void) { window.addEventListener(feedbackChanged, callback); window.addEventListener("storage", callback); return () => { window.removeEventListener(feedbackChanged, callback); window.removeEventListener("storage", callback); }; }
 
@@ -39,7 +40,9 @@ export function ReplyActions({ messageId, text, createdAt, credits = 3.98, copyC
   </div>;
 }
 
-export function ConversationFeedbackDialog({ target, messageId, accountId, mode = "report", onClose }: { target: FeedbackTarget; messageId?: string; accountId: string; mode?: "dislike" | "report"; onClose: () => void }) {
+export function ConversationFeedbackDialog({ target, messageId, accountId, token, image, mode = "report", onClose }: { target: FeedbackTarget; messageId?: string; accountId: string; token: string; image?: FeedbackImage; mode?: "dislike" | "report"; onClose: () => void }) {
+  const attachments = useFeedbackAttachments(token, target.sessionId);
+  const submitting = useRef(false);
   const descriptionId = useId();
   const descriptionInput = useRef<HTMLTextAreaElement>(null);
   const [description, setDescription] = useState("");
@@ -49,28 +52,31 @@ export function ConversationFeedbackDialog({ target, messageId, accountId, mode 
   const [saving, setSaving] = useState(false);
   const toast = useToast();
   const submit = () => {
-    if (saving) return;
+    if (submitting.current || attachments.blocked) return;
     if (!description.trim()) { setDescriptionInvalid(true); toast.warning("请填写问题描述"); descriptionInput.current?.focus(); return; }
+    submitting.current = true;
     setSaving(true);
     try {
-      const record: FeedbackRecord = { id:randomId(), accountId, sessionId:target.sessionId, messageId, type:"dislike", source:messageId ? "reply" : "session", reasons:mode === "dislike" ? reasons : [], description:description.trim(), createdAt:new Date().toISOString() };
+      const record: FeedbackRecord = { id:randomId(), accountId, sessionId:target.sessionId, messageId, type:"dislike", source:messageId ? "reply" : "session", reasons:submittedFeedbackReasons(mode, reasons, image), image, attachments:attachments.files, description:description.trim(), createdAt:new Date().toISOString() };
       saveFeedback(record, includeLogs ? () => buildFeedbackLogs(target, messageId, { language:navigator.language, platform:navigator.platform, userAgent:navigator.userAgent }) : undefined);
       toast.success("反馈已提交");
       onClose();
-    } catch { toast.error("提交失败，请重试"); setSaving(false); }
+    } catch { toast.error("提交失败，请重试"); setSaving(false); submitting.current = false; }
   };
   return <FormDialog title="问题反馈" description={messageId ? undefined : target.title} onClose={onClose} busy={saving} className={s.dialog}>
     <div className={s.body}>
-      {mode === "dislike" && <div className={s.reasonGroup} role="group" aria-label="点踩原因">
+      {mode === "dislike" && !image && <div className={s.reasonGroup} role="group" aria-label="点踩原因">
         <p>反馈原因（可多选）</p>
         <div className={s.reasonTags}>{feedbackReasons.map(reason => <StudioButton key={reason} className={s.reasonTag} aria-pressed={reasons.includes(reason)} disabled={saving} onClick={() => setReasons(current => current.includes(reason) ? current.filter(item => item !== reason) : [...current, reason])}>{reason}</StudioButton>)}</div>
       </div>}
       <FieldLabel htmlFor={descriptionId} className={s.descriptionLabel}>问题描述<span className={s.required} aria-hidden="true">*</span></FieldLabel>
-      <StudioTextarea ref={descriptionInput} id={descriptionId} aria-label="问题描述" required aria-invalid={descriptionInvalid || undefined} placeholder="请描述你遇到的问题" maxLength={2000} rows={5} value={description} onChange={event => { setDescription(event.target.value); if (event.target.value.trim()) setDescriptionInvalid(false); }}/>
+      <FeedbackAttachments upload={attachments} disabled={saving}>
+      <StudioTextarea disabled={saving} ref={descriptionInput} id={descriptionId} aria-label="问题描述" required aria-invalid={descriptionInvalid || undefined} placeholder="请描述你遇到的问题" maxLength={2000} rows={5} value={description} onChange={event => { setDescription(event.target.value); if (event.target.value.trim()) setDescriptionInvalid(false); }}/>
+      </FeedbackAttachments>
       <section className={s.logSection} aria-label="问题日志">
         <div className={s.logOption}><FieldLabel><StudioInput type="checkbox" checked={includeLogs} disabled={saving} onChange={event => setIncludeLogs(event.target.checked)}/>上传问题日志，帮助排查问题</FieldLabel></div>
       </section>
-      <StudioButton className={s.submit} disabled={saving} onClick={submit}>{saving ? "提交中…" : "提交"}</StudioButton>
+      <StudioButton className={s.submit} disabled={saving || attachments.blocked} onClick={submit}>{saving ? "提交中…" : "提交"}</StudioButton>
     </div>
   </FormDialog>;
 }

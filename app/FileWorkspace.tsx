@@ -6,7 +6,7 @@ import { StudioButton, StudioInput } from "./StudioControls";
 import { useFeedbackState, useToast } from "@/components/OperationFeedback";
 /* eslint-disable @next/next/no-img-element -- Authenticated thumbnails are short-lived blob URLs. */
 /* File controls use assistant-ui attachment primitives and its Radix component foundation. */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AttachmentPrimitive,
   ComposerPrimitive,
@@ -30,6 +30,7 @@ import {
   Link2,
   Trash2,
   LoaderCircle,
+  Flag,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -37,7 +38,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/hero-ui/dropdown-menu";
-import { fileJson, fileRequest, fileSize, type StudioFile } from "./file-api";
+import { fileJson, fileRequest, fileSize, MAX_MESSAGE_ATTACHMENTS, uploadConversationAttachment, type StudioFile } from "./file-api";
+import { ConversationFeedbackContext } from "./ConversationFeedback";
+import feedbackStyles from "./conversation-feedback.module.css";
 import { FilePreview } from "./FilePreview";
 
 type Reference = {
@@ -274,7 +277,7 @@ export function useFileController(
       accept: "*",
       async *add({ file }) {
         const id = randomId();
-        if (slots.current.size >= 20) {
+        if (slots.current.size >= MAX_MESSAGE_ATTACHMENTS) {
           setError("单条消息最多 20 个附件。");
           throw new Error("单条消息最多 20 个附件。");
         }
@@ -294,18 +297,9 @@ export function useFileController(
         } as PendingAttachment;
         try {
           if (!token) throw new Error("请先登录后上传文件。");
-          if (uploaded.current.size >= 20)
+          if (uploaded.current.size >= MAX_MESSAGE_ATTACHMENTS)
             throw new Error("单条消息最多 20 个附件。");
-          const form = new FormData();
-          form.append("session_id", sessionId);
-          form.append("file", file);
-          if ((file as File & { studioFolder?: boolean }).studioFolder)
-            form.append("folder", "true");
-          const result = await fileJson<{ file: StudioFile }>(token, "upload", {
-            method: "POST",
-            body: form,
-            signal: controller.signal,
-          });
+          const result = await uploadConversationAttachment(token, sessionId, file, controller.signal);
           toast.success(`${file.name} 上传成功。`);
           uploaded.current.set(id, result.file);
           setUploadRecords(new Map(uploaded.current));
@@ -411,8 +405,9 @@ export function useFileController(
   };
 }
 
-export function FileCard({ file, artifact = false }: { file: StudioFile; artifact?: boolean }) {
+export function FileCard({ file, artifact = false, feedbackMessageId }: { file: StudioFile; artifact?: boolean; feedbackMessageId?: string }) {
   const workspace = useFiles();
+  const feedback = useContext(ConversationFeedbackContext);
   const [thumbnail, setThumbnail] = useState("");
   useEffect(() => {
     if (
@@ -481,7 +476,7 @@ export function FileCard({ file, artifact = false }: { file: StudioFile; artifac
   );
   if (artifact) return <ArtifactItem name={file.name} icon={thumbnail ? <img src={thumbnail} alt=""/> : <ArtifactFileIcon name={file.name}/>} size={fileSize(file.size)} updatedAt={file.updated_at} unavailable={!file.available} onOpen={()=>void workspace.preview(file)} actions={actions}/>;
   return (
-    <div className={`studio-file-card ${!file.available ? "unavailable" : ""}`}>
+    <div className={`studio-file-card ${feedbackStyles.imageFeedbackHost} ${!file.available ? "unavailable" : ""}`}>
       <StudioButton
         type="button"
         className="studio-file-open"
@@ -503,6 +498,7 @@ export function FileCard({ file, artifact = false }: { file: StudioFile; artifac
         </span>
       </StudioButton>
       {actions}
+      {feedbackMessageId && feedback.target && file.origin === "artifact" && file.mime.startsWith("image/") && <StudioButton className={feedbackStyles.imageFeedback} aria-label={`问题反馈：${file.name}`} onClick={() => feedback.report(feedback.target!, feedbackMessageId, "report", {id:file.id,name:file.name})}><Flag size={15}/>问题反馈</StudioButton>}
     </div>
   );
 }
@@ -545,11 +541,12 @@ export function MessageFiles() {
     (s) => s.message.metadata.custom.studioFiles as StudioFile[] | undefined,
   );
   const role = useAuiState((s) => s.message.role);
+  const messageId = useAuiState((s) => s.message.id);
   if (!files?.length) return null;
   const cards = (
     <div className="studio-message-files">
       {files.map((file) => (
-        <FileCard file={file} key={file.id} />
+        <FileCard file={file} key={file.id} feedbackMessageId={role === "assistant" ? messageId : undefined} />
       ))}
     </div>
   );

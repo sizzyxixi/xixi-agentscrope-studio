@@ -3,12 +3,12 @@ import { ConversationLayout, ConversationViewport, ConversationMessages, Convers
 import { UserMessageActions } from "./ConversationMessageActions";
 import { ConversationArtifacts, ArtifactItem } from "./ConversationArtifacts";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/hero-ui/dropdown-menu";
-import { ReplyActions } from "./ConversationFeedback";
+import { ReplyActions, ConversationFeedbackContext } from "./ConversationFeedback";
 import Image from "next/image";
 import { videoProductCards } from "./product-video-context";
 import { outputAssociations } from "./product-management";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { changeVideoPromptField,keepsSourceDuration,videoCountries,videoSettingsFromFields,type VideoSettings } from "./video-creation";
 import {CreativeVideoResult} from "./CreativeVideoResult";
 import {sampleVideoPoster,videoResultTrace} from "./video-session";
@@ -37,6 +37,7 @@ import { normalizeGenerationModel } from "./generation-models";
 
 type Props = {token?:string;job:CreativeJob;header?:(toggle:ReactNode,onExpert:()=>void)=>ReactNode;expertPanel?:ReactNode;onChange:(job:CreativeJob)=>void;onNavigate:(view:"products"|"assets")=>void;onOpenProduct:(id:string)=>void};
 export function CreativeConversation({token="",job,header,expertPanel,onChange,onNavigate,onOpenProduct}:Props) {
+  const feedback=useContext(ConversationFeedbackContext);
   const panel=useConversationPanel(job.id);
   const [previewId,setPreviewId]=useState('');
   const d=useCommerceDemo();
@@ -108,7 +109,7 @@ export function CreativeConversation({token="",job,header,expertPanel,onChange,o
             {message.role==="user"&&messageFields.length>0&&<StructuredPrompt fields={messageFields} onChange={editMessageField} compact/>}
             {job.mode==="video"&&message.role==="assistant"&&index===job.messages.length-1&&!["rendered","placeholder"].includes(job.fields.videoStage)&&<VideoPlanReview job={job} onChange={onChange} onGenerate={generateVideo}/>}
             {job.mode==="video"&&outputIds.length>0&&<CreativeVideoResult job={job} items={outputIds.flatMap(id=>{const media=d.media.find(m=>m.id===id);return media?.type==="video"?[media,...(media.parentId?d.media.filter(parent=>parent.id===media.parentId):[])]:[];})}/>}
-            {job.mode!=="video"&&outputIds.length>0&&<CreativeImageGroup job={job} items={outputIds.flatMap(id=>{const media=d.media.find(m=>m.id===id);return media?[media]:[];})} onEdit={id=>setEditing({id,ids:outputIds})} onCanvas={id=>setEditing({id,ids:outputIds,canvas:job.editorKind!=="packaging"})} onCopy={media=>void copy(media)} onReference={reference} onDownload={media=>void download(media)}/>}
+            {job.mode!=="video"&&outputIds.length>0&&<CreativeImageGroup onFeedback={feedback.target ? media=>feedback.report(feedback.target!, feedback.target!.messages[index]?.id, "report", {id:media.id,name:media.name}) : undefined} job={job} items={outputIds.flatMap(id=>{const media=d.media.find(m=>m.id===id);return media?[media]:[];})} onEdit={id=>setEditing({id,ids:outputIds})} onCanvas={id=>setEditing({id,ids:outputIds,canvas:job.editorKind!=="packaging"})} onCopy={media=>void copy(media)} onReference={reference} onDownload={media=>void download(media)}/>}
           </>;
           const trace=message.trace??creativeTurnTrace(job,outputIds.length,d.media.find(media=>media.id===outputIds[0])?.createdAt??job.createdAt);
           return <ConversationMessage key={index} speaker={message.role === "user" ? "user" : "assistant"} aria-label={message.role==="user"?"你的消息":"创作助手的消息"}

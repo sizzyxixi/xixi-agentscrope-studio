@@ -1,6 +1,14 @@
+import type { StudioFile } from "./file-api";
+
+export type FeedbackImage = { id: string; name: string };
+export const imageFeedbackReason = "待生图效果不满意";
+export function submittedFeedbackReasons(mode: "dislike" | "report", reasons: string[], image?: FeedbackImage) {
+  return image ? [imageFeedbackReason] : mode === "dislike" ? reasons : [];
+}
+
 export type FeedbackMessage = { id: string; role: string; content: string; createdAt?: string; parts?: unknown[]; activity?: unknown; tokenUsage?: unknown };
 export type FeedbackTarget = { sessionId: string; title: string; messages: FeedbackMessage[]; events?: unknown[]; agent?: string; model?: string };
-export type FeedbackRecord = { id: string; accountId: string; sessionId: string; messageId?: string; type: "like" | "dislike"; source: "reply" | "session"; reasons: string[]; description: string; createdAt: string; logs?: unknown; langfuse_trace_link?: string };
+export type FeedbackRecord = { id: string; accountId: string; sessionId: string; messageId?: string; type: "like" | "dislike"; source: "reply" | "session"; reasons: string[]; description: string; createdAt: string; attachments?: StudioFile[]; image?: FeedbackImage; logs?: unknown; langfuse_trace_link?: string };
 export const feedbackStorageKey = "moonclaw-conversation-feedback-v1";
 export const feedbackChanged = "moonclaw-feedback-changed";
 

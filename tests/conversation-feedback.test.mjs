@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFeedbackLogs, redactFeedbackData, saveFeedback, readFeedbackRecords, cancelFeedback, feedbackChanged } from '../app/conversation-feedback-store.ts';
+import { buildFeedbackLogs, redactFeedbackData, saveFeedback, readFeedbackRecords, cancelFeedback, feedbackChanged, submittedFeedbackReasons } from '../app/conversation-feedback-store.ts';
 
 test('logs contain only the targeted session and reject a mismatched reply', () => {
   const target = {sessionId:'session-a',title:'A',messages:[{id:'reply-a',role:'assistant',content:'A 的回复',parts:[{type:'tool-call',toolName:'search',result:'未找到结果',isError:true}]}],events:[{detail:'仅 A 的运行事件'}]};
@@ -93,4 +93,21 @@ test('reply and session feedback require a nonblank description even when reason
     }
   }
   assert.equal(collected, false);
+});
+
+
+test('image feedback carries the original hidden reason and image/attachment identities', () => {
+  const entries = new Map();
+  globalThis.localStorage = {getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value)};
+  globalThis.window = new EventTarget();
+  const image = {id:'generated-image-2',name:'第二张图片'};
+  const attachments = [{id:'uploaded-file',session_id:'a',name:'问题截图.png',size:123,mime:'image/png'}];
+  saveFeedback({id:'image-feedback',accountId:'u1',sessionId:'a',messageId:'reply-2',source:'reply',type:'dislike',description:'颜色不符合要求',reasons:submittedFeedbackReasons('report', [], image),image,attachments,createdAt:'now'});
+  const saved=readFeedbackRecords()[0];
+  assert.deepEqual(saved.reasons,['待生图效果不满意']);
+  assert.deepEqual(saved.image,image);
+  assert.deepEqual(saved.attachments,attachments);
+  assert.equal(saved.messageId,'reply-2');
+  assert.deepEqual(submittedFeedbackReasons('report',['其他']),[]);
+  assert.deepEqual(submittedFeedbackReasons('dislike',['其他']),['其他']);
 });
