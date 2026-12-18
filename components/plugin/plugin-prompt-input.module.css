@@ -1,0 +1,4 @@
+.host{position:relative;min-width:0;font-size:13px;line-height:1.7;letter-spacing:normal}
+.highlights{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:transparent;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:8}
+.highlights mark{background:var(--assistant-soft,#eee5ff);color:transparent;border-radius:3px;box-shadow:0 0 0 1px color-mix(in srgb,var(--assistant-accent,#8356d5) 18%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.host>textarea{position:relative;display:block;width:100%;min-height:52px;max-height:140px;color:var(--ink,#25212d);resize:vertical;outline:none;box-shadow:none;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:8}

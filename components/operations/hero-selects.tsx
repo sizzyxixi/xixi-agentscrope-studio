@@ -1,3 +1,5 @@
+import { isOperationPath } from "../../lib/operation-routing";
+import { PluginManagement } from "./PluginManagement";
 import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { DateRangePicker, ListBox, RangeCalendar, Select } from '@heroui/react';
@@ -58,8 +60,9 @@ function mount() {
   for (const [element, { root }] of mounted) {
     if (!element.isConnected) { root.unmount(); mounted.delete(element); }
   }
-  document.querySelectorAll<HTMLElement>('[data-hero-select], [data-hero-date-range]').forEach(element => {
+  document.querySelectorAll<HTMLElement>('[data-hero-select], [data-hero-date-range], [data-plugin-management]').forEach(element => {
     if (mounted.has(element)) return;
+    if (element.hasAttribute('data-plugin-management')) { const root=createRoot(element); mounted.set(element,{element,root});root.render(<PluginManagement/>);return; }
     if (element.hasAttribute('data-hero-date-range')) {
       const start = element.parentElement?.querySelector<HTMLInputElement>('input[name="start"]');
       const end = element.parentElement?.querySelector<HTMLInputElement>('input[name="end"]');
@@ -87,8 +90,10 @@ function mount() {
 
 declare global {
   interface Window {
+    operationRouteHelpers: { isOperationPath: typeof isOperationPath };
     operationHeroSelects: { mount: typeof mount; unmount: typeof unmount };
   }
 }
+window.operationRouteHelpers = { isOperationPath };
 window.operationHeroSelects = { mount, unmount };
 mount();
