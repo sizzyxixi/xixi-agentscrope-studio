@@ -13,7 +13,7 @@ await build({
   build: {
     outDir: 'public/operations-demo/ui',
     emptyOutDir: true,
-    lib: { entry: 'components/operations/hero-selects.tsx', formats: ['iife'], name: 'OperationsHeroSelects', fileName: () => 'hero-selects.js' },
+    lib: { entry: 'components/operations/hero-selects.tsx', formats: ['iife'], name: 'OperationsHeroSelects', cssFileName: 'plugin-controls', fileName: () => 'hero-selects.js' },
   },
 });
 await copyFile(new URL('../node_modules/@heroui/styles/dist/heroui.min.css', import.meta.url), new URL('../public/operations-demo/ui/heroui.css', import.meta.url));
